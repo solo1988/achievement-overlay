@@ -24,30 +24,45 @@ public partial class GameAchievementsWindow : Window
         DialogChrome.LoadWindowIcon(this);
 
         HintText.Text = string.IsNullOrWhiteSpace(shortcut)
-            ? "Press Esc to close"
-            : $"Press {shortcut} or Esc to close";
+            ? "Esc — закрыть"
+            : $"{shortcut} или Esc — закрыть";
         SourceText.Text = Describe(how);
 
         if (game == null)
         {
-            TitleText.Text = "Current game";
+            TitleText.Text = "Текущая игра";
             SummaryText.Visibility = Visibility.Collapsed;
-            EmptyText.Text = "No achievement data was found. Run a tracked game, or open All games from the tray.";
+            EmptyText.Text = "Нет данных о достижениях. Запустите игру или откройте «Все игры» из меню в трее.";
         }
         else
         {
-            Title = $"Achievement Overlay — {game.GameName}";
+            Title = $"Достижения — {game.GameName}";
             TitleText.Text = game.GameName;
             SummaryText.Text = game.Summary;
             var views = game.Achievements.Select(AchievementRowView.From).ToList();
             Rows.ItemsSource = views;
             if (views.Count == 0)
-                EmptyText.Text = "No achievements in the schema or the unlock file.";
+                EmptyText.Text = "В схеме и в файле открытий нет достижений.";
             else
                 EmptyText.Visibility = Visibility.Collapsed;
         }
 
         Loaded += (_, _) => RegisterEsc();
+    }
+
+    public void ApplyName(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            return;
+
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.Invoke(() => ApplyName(name));
+            return;
+        }
+
+        Title = $"Достижения — {name.Trim()}";
+        TitleText.Text = name.Trim();
     }
 
     /// <summary>Centres the window on the work area the foreground window is on.</summary>
@@ -60,11 +75,11 @@ public partial class GameAchievementsWindow : Window
 
     private static string Describe(RunningGameHow how) => how switch
     {
-        RunningGameHow.Foreground => "The game in front.",
-        RunningGameHow.RunningProcess => "A tracked game that is running. The window in front is not one of them.",
-        RunningGameHow.LastActive => "No running game matched. Showing the one that last updated an achievement this session.",
-        RunningGameHow.NewestFile => "No running game matched. Showing the unlock file written most recently.",
-        _ => "No running game matched."
+        RunningGameHow.Foreground => "Игра на переднем плане.",
+        RunningGameHow.RunningProcess => "Запущенная игра. Окно на переднем плане — не она.",
+        RunningGameHow.LastActive => "Запущенная игра не найдена. Показана та, что последней обновила достижение в этом сеансе.",
+        RunningGameHow.NewestFile => "Запущенная игра не найдена. Показан файл открытий, записанный последним.",
+        _ => "Запущенная игра не найдена."
     };
 
     private void RegisterEsc()

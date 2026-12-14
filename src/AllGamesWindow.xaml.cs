@@ -11,27 +11,48 @@ namespace AchievementOverlay;
 /// </summary>
 public partial class AllGamesWindow : Window
 {
-    private readonly IReadOnlyList<GameAchievementList> _games;
+    private List<GameAchievementList> _games;
     private bool _refreshing;
     private bool _closing;
 
     public AllGamesWindow(IReadOnlyList<GameAchievementList> games, string shortcut)
     {
-        _games = games;
+        _games = games.ToList();
         InitializeComponent();
         DialogChrome.ApplyThemeBrushes(Resources);
         DialogChrome.ClampToScreen(this);
         DialogChrome.LoadWindowIcon(this);
 
         HintText.Text = string.IsNullOrWhiteSpace(shortcut)
-            ? "Press Esc to close. The tray menu opens this window too."
-            : $"Press {shortcut} or Esc to close. The tray menu opens this window too.";
+            ? "Esc — закрыть. Это окно также открывается из меню в трее."
+            : $"{shortcut} или Esc — закрыть. Это окно также открывается из меню в трее.";
 
         FilterBox.SelectedIndex = 0;
         Loaded += (_, _) => SearchBox.Focus();
     }
 
-    private void OnSearchChanged(object sender, TextChangedEventArgs e) => Refresh();
+    /// <summary>Replaces the list after Steam titles arrive. Safe to call from a background task.</summary>
+    public void ReplaceGames(IReadOnlyList<GameAchievementList> games)
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.Invoke(() => ReplaceGames(games));
+            return;
+        }
+
+        if (_closing)
+            return;
+
+        _games = games.ToList();
+        Refresh();
+    }
+
+    private void OnSearchChanged(object sender, TextChangedEventArgs e)
+    {
+        if (SearchHint != null)
+            SearchHint.Visibility = string.IsNullOrEmpty(SearchBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+        Refresh();
+    }
 
     private void OnFilterChanged(object sender, SelectionChangedEventArgs e) => Refresh();
 
@@ -86,8 +107,8 @@ public partial class AllGamesWindow : Window
             Rows.ItemsSource = null;
             EmptyText.Visibility = Visibility.Visible;
             EmptyText.Text = _games.Count == 0
-                ? "No games with achievement data were found."
-                : noMatch ? "No games match." : "Select a game.";
+                ? "Игр с достижениями не найдено."
+                : noMatch ? "Ничего не найдено." : "Выберите игру.";
             return;
         }
 
@@ -96,10 +117,10 @@ public partial class AllGamesWindow : Window
         DetailTitle.Text = game.GameName;
         DetailSummary.Text = visibility == AchievementVisibility.All
             ? game.Summary
-            : $"{rows.Count} shown · {game.Summary}";
+            : $"Показано {rows.Count} · {game.Summary}";
         Rows.ItemsSource = rows.Select(AchievementRowView.From).ToList();
         EmptyText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        EmptyText.Text = rows.Count == 0 ? "No achievements in this filter." : "";
+        EmptyText.Text = rows.Count == 0 ? "В этом фильтре нет достижений." : "";
     }
 
     private void OnCloseClick(object sender, RoutedEventArgs e) => RequestClose();
