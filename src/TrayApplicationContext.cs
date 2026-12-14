@@ -41,6 +41,7 @@ public sealed class TrayApplicationContext : ApplicationContext
 
     // Written from the watcher thread, read when a hotkey asks which game was active.
     private volatile string? _lastActiveAppId;
+    private readonly SteamGameNameCache _gameNames = new(SteamGameNameCache.DefaultPath);
 
     private Icon? _activeIcon;
     private Icon? _pausedIcon;
@@ -638,7 +639,11 @@ public sealed class TrayApplicationContext : ApplicationContext
             var choice = DetectRunningGame();
             GameAchievementList? list = null;
             if (choice.AppId != null)
+            {
                 list = AchievementLibrary.LoadOne(choice.AppId, _gameCache.GetAll(), _config.GseSavesPaths, _config.Language);
+                if (list != null)
+                    list = list.WithName(_gameNames.Resolve(list.AppId, list.GameName));
+            }
 
             Logger.Info(choice.AppId == null
                 ? "Current game: no match"
@@ -652,8 +657,9 @@ public sealed class TrayApplicationContext : ApplicationContext
                     _gameWindow = null;
             };
             _gameWindow = window;
-            window.Show();
-            window.Activate();
+            WpfWindowHost.ShowModeless(window);
+            if (choice.AppId != null)
+                _ = RefreshGameNameAsync(window, choice.AppId);
         }
         catch (Exception ex)
         {
@@ -693,7 +699,9 @@ public sealed class TrayApplicationContext : ApplicationContext
 
         try
         {
-            var games = AchievementLibrary.Load(_gameCache.GetAll(), _config.GseSavesPaths, _config.Language);
+            var games = SteamStoreNames.Apply(
+                AchievementLibrary.Load(_gameCache.GetAll(), _config.GseSavesPaths, _config.Language),
+                _gameNames.Snapshot());
             Logger.Info($"All games: {games.Count} game(s)");
             var window = new AllGamesWindow(games, _config.AllGamesShortcut);
             window.Closed += (_, _) =>
@@ -702,13 +710,43 @@ public sealed class TrayApplicationContext : ApplicationContext
                     _allGamesWindow = null;
             };
             _allGamesWindow = window;
-            window.Show();
-            window.Activate();
+            WpfWindowHost.ShowModeless(window);
+            _ = RefreshAllGameNamesAsync(window, games);
         }
         catch (Exception ex)
         {
             Logger.Error($"Could not open the all-games window: {ex.Message}");
             _allGamesWindow = null;
+        }
+    }
+
+    private async Task RefreshGameNameAsync(GameAchievementsWindow window, string appId)
+    {
+        try
+        {
+            var learned = await _gameNames.FetchMissingAsync(new[] { appId }).ConfigureAwait(false);
+            if (learned.TryGetValue(appId, out var name))
+                window.ApplyName(name);
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn($"Could not look up the Steam name for appid={appId}: {ex.Message}");
+        }
+    }
+
+    private async Task RefreshAllGameNamesAsync(AllGamesWindow window, IReadOnlyList<GameAchievementList> games)
+    {
+        try
+        {
+            var learned = await _gameNames.FetchMissingAsync(games.Select(game => game.AppId)).ConfigureAwait(false);
+            if (learned.Count == 0)
+                return;
+
+            window.ReplaceGames(SteamStoreNames.Apply(games, _gameNames.Snapshot()));
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn($"Could not look up Steam names: {ex.Message}");
         }
     }
 
@@ -747,6 +785,7 @@ public sealed class TrayApplicationContext : ApplicationContext
             _trayIcon.Dispose();
             CloseLists();
             _sync?.Dispose();
+            _gameNames.Dispose();
             SuspendHotkeys();
             _recentDisplay.Dispose();
             _watcher.Dispose();

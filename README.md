@@ -39,6 +39,8 @@ Click the shortcut field and press a combination; Backspace clears it. The tray 
 
 The current-game list prefers the game in front. If that window is not a tracked game, it uses a tracked game that is running, then the game that last updated an achievement this session, then the unlock file written most recently.
 
+Both list windows are in Russian. A game is titled with the name Steam publishes for its appid (cached in `game-names.json` after the first lookup, so a later open works offline); if the store cannot be reached, the folder name is used. Games are ordered by the newest unlock, and games with nothing earned yet sit at the end.
+
 ## Sending unlocks
 
 Settings → Sync. Off until you turn **Send unlocks** on. Only unlocks that happen while it is on are sent.

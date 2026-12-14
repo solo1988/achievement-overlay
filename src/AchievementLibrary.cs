@@ -36,12 +36,7 @@ public static class AchievementLibrary
             lists.Add(AchievementCatalog.Build(appId, appId, null, states, "", language));
         }
 
-        lists.Sort((a, b) =>
-        {
-            var byName = string.Compare(a.GameName, b.GameName, StringComparison.CurrentCultureIgnoreCase);
-            return byName != 0 ? byName : string.CompareOrdinal(a.AppId, b.AppId);
-        });
-        return lists;
+        return AchievementCatalog.SortGames(lists);
     }
 
     /// <summary>
