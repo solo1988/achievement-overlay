@@ -52,6 +52,29 @@ Settings → Sync. Off until you turn **Send unlocks** on. Only unlocks that hap
 
 The request body is JSON: `appid` (integer), `achievement_name` (the achievement's API name), `obtained_time` (the file's unlock time plus the offset, in unix seconds), `user_id` (integer). Success is HTTP 200. Anything else, including the network being down, is retried a few times and then kept and sent later — including after a restart. An achievement the server has already accepted is not sent again.
 
+## Build
+
+Windows, with the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) (the `10.x` line; a 10.0 SDK such as 10.0.405 is enough). The app is WPF and WinForms, so it does not build on macOS or Linux. From the repository root:
+
+```
+dotnet restore
+dotnet build src/AchievementOverlay.csproj -c Release
+dotnet test tests/AchievementOverlay.Tests.csproj -c Release
+```
+
+The build writes `src/bin/Release/net10.0-windows/AchievementOverlay.exe`, with `config.json` beside it. Run that exe.
+
+To publish the same way the release workflow does, two packages:
+
+```
+dotnet publish src/ -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish/self-contained
+dotnet publish src/ -c Release -r win-x64 --self-contained false -o publish/framework-dependent
+```
+
+The self-contained result is one file, `publish/self-contained/AchievementOverlay.exe`, plus `config.json` next to it. It needs no installed runtime. The framework-dependent result is `publish/framework-dependent/` and needs the .NET 10 Windows Desktop runtime on the machine that runs it.
+
+GitHub Actions runs that build and the tests on every push and pull request. It uploads a zip only for a `v*` tag (artifact `release-zips`: a self-contained zip and a framework-dependent zip). A pull request run does not attach a downloadable build.
+
 ## License
 
 [GPL-3.0](LICENSE)
