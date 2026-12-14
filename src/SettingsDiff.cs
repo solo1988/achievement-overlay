@@ -29,6 +29,12 @@ internal static class SettingsDiff
         AddIfChanged(changed, nameof(SettingsData.ShowProgressNotifications), current.ShowProgressNotifications, edited.ShowProgressNotifications);
         AddIfChanged(changed, nameof(SettingsData.RecentAchievementsShortcut), current.RecentAchievementsShortcut, edited.RecentAchievementsShortcut);
         AddIfChanged(changed, nameof(SettingsData.RecentAchievementsCount), current.RecentAchievementsCount, edited.RecentAchievementsCount);
+        AddIfChanged(changed, nameof(SettingsData.GameAchievementsShortcut), current.GameAchievementsShortcut, edited.GameAchievementsShortcut);
+        AddIfChanged(changed, nameof(SettingsData.AllGamesShortcut), current.AllGamesShortcut, edited.AllGamesShortcut);
+        AddIfChanged(changed, nameof(SettingsData.RemoteSyncEnabled), current.RemoteSyncEnabled, edited.RemoteSyncEnabled);
+        AddIfChanged(changed, nameof(SettingsData.RemoteSyncEndpoint), current.RemoteSyncEndpoint, edited.RemoteSyncEndpoint);
+        AddIfChanged(changed, nameof(SettingsData.RemoteSyncUserId), current.RemoteSyncUserId, edited.RemoteSyncUserId);
+        AddIfChanged(changed, nameof(SettingsData.RemoteSyncTimeOffsetHours), current.RemoteSyncTimeOffsetHours, edited.RemoteSyncTimeOffsetHours);
         // A key absent from config and a key the user cleared are the same state, so compare both as "".
         AddIfChanged(changed, nameof(SettingsData.SteamWebApiKey), current.SteamWebApiKey ?? "", edited.SteamWebApiKey ?? "");
         AddIfChanged(changed, nameof(SettingsData.FirecrawlApiKey), current.FirecrawlApiKey ?? "", edited.FirecrawlApiKey ?? "");

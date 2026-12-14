@@ -15,6 +15,8 @@ namespace AchievementOverlay;
 public sealed class TrayApplicationContext : ApplicationContext
 {
     private const int RecentHotkeyId = 1;
+    private const int GameAchievementsHotkeyId = 2;
+    private const int AllGamesHotkeyId = 3;
 
     private readonly AppConfig _config = null!;
     private readonly GameCache _gameCache = null!;
@@ -24,11 +26,21 @@ public sealed class TrayApplicationContext : ApplicationContext
     private readonly RecentAchievementsDisplay _recentDisplay = null!;
     private readonly NotifyIcon _trayIcon = null!;
     private readonly ToolStripMenuItem _recentItem = null!;
+    private readonly ToolStripMenuItem _gameItem = null!;
+    private readonly ToolStripMenuItem _allGamesItem = null!;
     private readonly ToolStripMenuItem _pauseItem = null!;
 
     // Rebuilt in place when the settings dialog changes the paths they watch / the keys they bind.
     private AchievementWatcher _watcher = null!;
+    private AchievementSyncService? _sync;
     private GlobalHotkey? _hotkey;
+    private GlobalHotkey? _gameHotkey;
+    private GlobalHotkey? _allGamesHotkey;
+    private GameAchievementsWindow? _gameWindow;
+    private AllGamesWindow? _allGamesWindow;
+
+    // Written from the watcher thread, read when a hotkey asks which game was active.
+    private volatile string? _lastActiveAppId;
 
     private Icon? _activeIcon;
     private Icon? _pausedIcon;
@@ -67,6 +79,7 @@ public sealed class TrayApplicationContext : ApplicationContext
             return;
         }
         Logger.Info($"Config: gamesPaths='{string.Join(";", _config.GamesPaths)}', gseSavesPaths='{string.Join(";", _config.GseSavesPaths)}', language={_config.Language}, soundEnabled={_config.SoundEnabled}, soundPath='{_config.SoundPath}', displayDuration={_config.DisplayDuration}, useGameOverlaySettings={_config.UseGameOverlaySettings}, showProgressNotifications={_config.ShowProgressNotifications}, recentAchievementsShortcut={_config.RecentAchievementsShortcut}, recentAchievementsCount={_config.RecentAchievementsCount}");
+        Logger.Info($"Lists: currentGame='{_config.GameAchievementsShortcut}', allGames='{_config.AllGamesShortcut}'; remoteSync={_config.RemoteSyncEnabled}, offsetHours={_config.RemoteSyncTimeOffsetHours}");
 
         _gameCache = new GameCache(_config);
         _gameCache.ScanAll();
@@ -89,6 +102,17 @@ public sealed class TrayApplicationContext : ApplicationContext
         // case the folder watcher exists to catch.
         if (_gameCache.GetAll().Count == 0)
             Logger.Warn("No games with achievement metadata found under 'gamesPaths' — only games whose unlock file carries its own achievement names will be tracked.");
+
+        // Before the watcher starts, so an unlock that lands during startup still has somewhere to go.
+        _sync = new AchievementSyncService(
+            () => new AchievementSyncSettings(
+                _config.RemoteSyncEnabled,
+                _config.RemoteSyncEndpoint,
+                _config.RemoteSyncUserId,
+                _config.RemoteSyncTimeOffsetHours),
+            new HttpAchievementSyncTransport(),
+            AchievementSyncService.DefaultStorePath);
+        _sync.Start();
 
         _watcher = CreateWatcher(validSavesPaths);
 
@@ -115,7 +139,14 @@ public sealed class TrayApplicationContext : ApplicationContext
 
         _recentItem = new ToolStripMenuItem("Show recent achievements");
         _recentItem.Click += (_, _) => _recentDisplay.Toggle();
-        RebuildHotkey();
+
+        _gameItem = new ToolStripMenuItem("Current game achievements");
+        _gameItem.Click += (_, _) => ToggleGameAchievements();
+
+        _allGamesItem = new ToolStripMenuItem("All games");
+        _allGamesItem.Click += (_, _) => ToggleAllGames();
+
+        RebuildHotkeys();
 
         var addGameItem = new ToolStripMenuItem("Add game…");
         addGameItem.Click += (_, _) => OpenAddGameDialog();
@@ -149,6 +180,9 @@ public sealed class TrayApplicationContext : ApplicationContext
         _trayIcon.ContextMenuStrip.Items.AddRange(new ToolStripItem[]
         {
             _recentItem,
+            _gameItem,
+            _allGamesItem,
+            new ToolStripSeparator(),
             addGameItem,
             new ToolStripSeparator(),
             _pauseItem,
@@ -207,17 +241,35 @@ public sealed class TrayApplicationContext : ApplicationContext
 
     private void OnNewAchievement(object? sender, NewAchievementEventArgs e)
     {
-        _notificationQueue.Enqueue(e);
+        NoteActive(e.AppId);
+        try
+        {
+            _notificationQueue.Enqueue(e);
+        }
+        finally
+        {
+            // After the popup is queued, and it must not wait on the network. A throw from the
+            // queue still leaves the unlock recorded for a later send.
+            _sync?.NotifyUnlocked(e.AppId, e.AchievementName, e.EarnedTime);
+        }
     }
 
     private void OnAchievementProgress(object? sender, AchievementProgressEventArgs e)
     {
+        NoteActive(e.AppId);
         _notificationQueue.EnqueueProgress(e);
     }
 
     private void OnGameFolderObserved(object? sender, GameFolderObservedEventArgs e)
     {
+        NoteActive(e.AppId);
         TryNotifyTrackingConfigured(e.AppId, e.States);
+    }
+
+    private void NoteActive(string? appId)
+    {
+        if (!string.IsNullOrEmpty(appId))
+            _lastActiveAppId = appId;
     }
 
     /// <summary>
@@ -424,13 +476,12 @@ public sealed class TrayApplicationContext : ApplicationContext
         }
 
         // A registered hotkey wins over the focused window system-wide — that is the point of
-        // RegisterHotKey — so while it is live the Shortcut field can never see the combination
-        // already configured: pressing it opens the recent panel instead of being recorded, making
-        // the current shortcut the one combination that cannot be re-picked. Suspend it for the
-        // dialog's lifetime and re-register whatever config ends up holding.
-        _hotkey?.Dispose();
-        _hotkey = null;
+        // RegisterHotKey — so while it is live the shortcut field can never see the combination
+        // already configured: pressing it opens that list instead of being recorded. Suspend every
+        // list hotkey for the dialog's lifetime and re-register whatever config ends up holding.
+        SuspendHotkeys();
         _recentDisplay.Dismiss(); // it may be on screen from exactly that misfire
+        CloseLists();
 
         SettingsResult? result = null;
         _settingsWindow = new SettingsWindow(_config, _startWithWindowsEnabled, AvailableLanguages(), _soundPlayer);
@@ -444,11 +495,11 @@ public sealed class TrayApplicationContext : ApplicationContext
         finally
         {
             _settingsWindow = null;
-            RebuildHotkey(); // after a cancel this re-registers the unchanged value
+            RebuildHotkeys(); // after a cancel this re-registers the unchanged value
         }
 
-        if (result != null && result.ChangedSettings.ContainsKey(nameof(SettingsData.RecentAchievementsShortcut)))
-            WarnIfShortcutUnavailable();
+        if (result != null)
+            WarnIfShortcutsUnavailable(result.ChangedSettings);
     }
 
     /// <summary>
@@ -456,15 +507,22 @@ public sealed class TrayApplicationContext : ApplicationContext
     /// another application already owns it. The dialog accepts any combination the keyboard can
     /// produce, so without this the field looks saved and silently does nothing.
     /// </summary>
-    private void WarnIfShortcutUnavailable()
+    private void WarnIfShortcutsUnavailable(IReadOnlyDictionary<string, object?> changed)
     {
-        var shortcut = _config.RecentAchievementsShortcut;
-        if (string.IsNullOrWhiteSpace(shortcut) || _hotkey == null || _hotkey.IsRegistered)
+        WarnOne(changed, nameof(SettingsData.RecentAchievementsShortcut), _config.RecentAchievementsShortcut, _hotkey, "the recent achievements panel");
+        WarnOne(changed, nameof(SettingsData.GameAchievementsShortcut), _config.GameAchievementsShortcut, _gameHotkey, "the current-game list");
+        WarnOne(changed, nameof(SettingsData.AllGamesShortcut), _config.AllGamesShortcut, _allGamesHotkey, "the all-games window");
+    }
+
+    private static void WarnOne(
+        IReadOnlyDictionary<string, object?> changed, string property, string shortcut, GlobalHotkey? hotkey, string what)
+    {
+        if (!changed.ContainsKey(property) || string.IsNullOrWhiteSpace(shortcut) || hotkey == null || hotkey.IsRegistered)
             return;
 
         MessageBox.Show(
-            $"'{shortcut}' is already in use by another application, so it won't open the recent achievements panel.\r\n\r\n"
-            + "Pick a different combination in Settings, or use 'Show recent' in the tray menu.",
+            $"'{shortcut}' is already in use by another application, so it won't open {what}.\r\n\r\n"
+            + "Pick a different combination in Settings, or use the tray menu.",
             "Achievement Overlay", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
@@ -484,7 +542,7 @@ public sealed class TrayApplicationContext : ApplicationContext
         if (result.StartWithWindows != _startWithWindowsEnabled)
             ApplyStartWithWindows(result.StartWithWindows);
 
-        // The shortcut needs no work here: OpenSettingsDialog suspends the hotkey for the dialog's
+        // The shortcuts need no work here: OpenSettingsDialog suspends them for the dialog's
         // lifetime and re-registers from config on the way out, which covers a changed value too.
         var gamesPathsChanged = result.ChangedSettings.ContainsKey(nameof(SettingsData.GamesPaths));
         var savesPathsChanged = result.ChangedSettings.ContainsKey(nameof(SettingsData.GseSavesPaths));
@@ -527,17 +585,131 @@ public sealed class TrayApplicationContext : ApplicationContext
     }
 
     /// <summary>
-    /// Re-registers the global shortcut and syncs the tray item's shortcut hint. An unregistrable
+    /// Re-registers the global shortcuts and syncs the tray items' shortcut hints. An unregistrable
     /// combination (invalid, or already taken by another app) leaves the tray item as the way in.
     /// </summary>
-    private void RebuildHotkey()
+    private void RebuildHotkeys()
     {
-        var shortcut = _config.RecentAchievementsShortcut;
+        SuspendHotkeys();
+        _hotkey = Register(_recentItem, RecentHotkeyId, _config.RecentAchievementsShortcut, () => _recentDisplay.Toggle());
+        _gameHotkey = Register(_gameItem, GameAchievementsHotkeyId, _config.GameAchievementsShortcut, ToggleGameAchievements);
+        _allGamesHotkey = Register(_allGamesItem, AllGamesHotkeyId, _config.AllGamesShortcut, ToggleAllGames);
+    }
+
+    private void SuspendHotkeys()
+    {
         _hotkey?.Dispose();
-        _hotkey = new GlobalHotkey(RecentHotkeyId, shortcut, () => _recentDisplay.Toggle());
-        _recentItem.ShortcutKeyDisplayString = _hotkey.IsRegistered ? shortcut : "";
-        if (!_hotkey.IsRegistered)
+        _hotkey = null;
+        _gameHotkey?.Dispose();
+        _gameHotkey = null;
+        _allGamesHotkey?.Dispose();
+        _allGamesHotkey = null;
+    }
+
+    private static GlobalHotkey Register(ToolStripMenuItem item, int id, string shortcut, Action onPressed)
+    {
+        var hotkey = new GlobalHotkey(id, shortcut, onPressed);
+        item.ShortcutKeyDisplayString = hotkey.IsRegistered ? shortcut : "";
+        if (!hotkey.IsRegistered && !string.IsNullOrWhiteSpace(shortcut))
             Logger.Warn($"Could not register hotkey '{shortcut}' — use the tray menu instead");
+        return hotkey;
+    }
+
+    private void CloseLists()
+    {
+        try { _gameWindow?.Close(); }
+        catch (InvalidOperationException) { _gameWindow = null; }
+
+        try { _allGamesWindow?.Close(); }
+        catch (InvalidOperationException) { _allGamesWindow = null; }
+    }
+
+    private void ToggleGameAchievements()
+    {
+        if (_gameWindow != null)
+        {
+            try { _gameWindow.Close(); }
+            catch (InvalidOperationException) { _gameWindow = null; }
+            return;
+        }
+
+        try
+        {
+            var choice = DetectRunningGame();
+            GameAchievementList? list = null;
+            if (choice.AppId != null)
+                list = AchievementLibrary.LoadOne(choice.AppId, _gameCache.GetAll(), _config.GseSavesPaths, _config.Language);
+
+            Logger.Info(choice.AppId == null
+                ? "Current game: no match"
+                : $"Current game: appid={choice.AppId}, how={choice.How}, achievements={list?.TotalCount ?? 0}");
+
+            var window = new GameAchievementsWindow(list, choice.How, _config.GameAchievementsShortcut);
+            window.PlaceOver(AppUtilities.GetForegroundWindowRect());
+            window.Closed += (_, _) =>
+            {
+                if (ReferenceEquals(_gameWindow, window))
+                    _gameWindow = null;
+            };
+            _gameWindow = window;
+            window.Show();
+            window.Activate();
+        }
+        catch (Exception ex)
+        {
+            Logger.Error($"Could not open the current-game list: {ex.Message}");
+            _gameWindow = null;
+        }
+    }
+
+    private RunningGameChoice DetectRunningGame()
+    {
+        var installs = _gameCache.GetAll()
+            .Select(game => new KnownInstall(game.AppId, RunningGame.InstallRoot(game.GameName, game.MetadataPath)))
+            .ToList();
+        var foreground = AppUtilities.GetForegroundProcessPath();
+
+        // The hotkey is pressed with the game in front far more often than from the tray. Skip the
+        // process walk — and the directory listing behind it — when that one path already answers.
+        if (RunningGame.MatchInstall(foreground, installs) != null)
+            return RunningGame.Choose(foreground, null, installs, null, Array.Empty<UnlockStamp>());
+
+        return RunningGame.Choose(
+            foreground,
+            AppUtilities.GetRunningProcessPaths(),
+            installs,
+            _lastActiveAppId,
+            AchievementLibrary.ReadStamps(_config.GseSavesPaths));
+    }
+
+    private void ToggleAllGames()
+    {
+        if (_allGamesWindow != null)
+        {
+            try { _allGamesWindow.Close(); }
+            catch (InvalidOperationException) { _allGamesWindow = null; }
+            return;
+        }
+
+        try
+        {
+            var games = AchievementLibrary.Load(_gameCache.GetAll(), _config.GseSavesPaths, _config.Language);
+            Logger.Info($"All games: {games.Count} game(s)");
+            var window = new AllGamesWindow(games, _config.AllGamesShortcut);
+            window.Closed += (_, _) =>
+            {
+                if (ReferenceEquals(_allGamesWindow, window))
+                    _allGamesWindow = null;
+            };
+            _allGamesWindow = window;
+            window.Show();
+            window.Activate();
+        }
+        catch (Exception ex)
+        {
+            Logger.Error($"Could not open the all-games window: {ex.Message}");
+            _allGamesWindow = null;
+        }
     }
 
     private void ApplyStartWithWindows(bool enabled)
@@ -573,7 +745,9 @@ public sealed class TrayApplicationContext : ApplicationContext
         {
             _trayIcon.Visible = false;
             _trayIcon.Dispose();
-            _hotkey?.Dispose();
+            CloseLists();
+            _sync?.Dispose();
+            SuspendHotkeys();
             _recentDisplay.Dispose();
             _watcher.Dispose();
             _notificationQueue.Dispose();

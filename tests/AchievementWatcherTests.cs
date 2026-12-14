@@ -93,15 +93,32 @@ public class AchievementWatcherTests : IDisposable
         Assert.Equal("some_folder", AchievementWatcher.ExtractAppId(path));
     }
 
-    // --- ProcessFile: detect new unlock ---
+    // The first successful read of an appid is the baseline: whatever is already earned is
+    // recorded and not announced. A popup for it would be the startup spam the watcher exists
+    // to avoid. Every test below that wants a notification writes a second version of the file.
+
+    [Fact]
+    public void ProcessFile_FirstRead_RecordsBaselineWithoutNotifying()
+    {
+        var filePath = WriteAchievementsJson("12345", """{"ACH01": {"earned": true, "earned_time": 1700000000}}""");
+
+        using var watcher = CreateWatcher();
+        watcher.ProcessFile(filePath);
+
+        Assert.Empty(_events);
+    }
 
     [Fact]
     public void ProcessFile_NewUnlock_RaisesEvent()
     {
-        var json = """{"ACH01": {"earned": true, "earned_time": 1700000000}}""";
-        var filePath = WriteAchievementsJson("12345", json);
+        var filePath = WriteAchievementsJson("12345", """{"ACH01": {"earned": false, "earned_time": 0}}""");
 
         using var watcher = CreateWatcher();
+        watcher.ProcessFile(filePath);
+        Assert.Empty(_events);
+
+        Thread.Sleep(50);
+        WriteFile(filePath, """{"ACH01": {"earned": true, "earned_time": 1700000000}}""");
         watcher.ProcessFile(filePath);
 
         Assert.Single(_events);
@@ -120,15 +137,15 @@ public class AchievementWatcherTests : IDisposable
 
         using var watcher = CreateWatcher();
         watcher.ProcessFile(filePath);
-        Assert.Single(_events);
+        Assert.Empty(_events);
 
-        // Process same file again — need to bump mod time for it to pass the mod time check
+        // Same earned_time on a later write is not a new unlock. The timestamp has to move or
+        // the file is skipped before it is even parsed.
         Thread.Sleep(50);
         File.SetLastWriteTimeUtc(filePath, DateTime.UtcNow);
         watcher.ProcessFile(filePath);
 
-        // Still only one event — same earned_time means it's not new
-        Assert.Single(_events);
+        Assert.Empty(_events);
     }
 
     // --- ProcessFile: multiple simultaneous unlocks ---
@@ -143,9 +160,14 @@ public class AchievementWatcherTests : IDisposable
             "ACH03": {"earned": false, "earned_time": 0}
         }
         """;
-        var filePath = WriteAchievementsJson("12345", json);
+        var filePath = WriteAchievementsJson("12345", "{}");
 
         using var watcher = CreateWatcher();
+        watcher.ProcessFile(filePath);
+        Assert.Empty(_events);
+
+        Thread.Sleep(50);
+        WriteFile(filePath, json);
         watcher.ProcessFile(filePath);
 
         // ACH03 is not earned, so only 2 events
@@ -160,10 +182,13 @@ public class AchievementWatcherTests : IDisposable
     [Fact]
     public void ProcessFile_UnchangedModTime_SkipsFile()
     {
-        var json = """{"ACH01": {"earned": true, "earned_time": 1700000000}}""";
-        var filePath = WriteAchievementsJson("12345", json);
+        var filePath = WriteAchievementsJson("12345", "{}");
 
         using var watcher = CreateWatcher();
+        watcher.ProcessFile(filePath);
+
+        Thread.Sleep(50);
+        WriteFile(filePath, """{"ACH01": {"earned": true, "earned_time": 1700000000}}""");
         watcher.ProcessFile(filePath);
         Assert.Single(_events);
 
@@ -197,23 +222,23 @@ public class AchievementWatcherTests : IDisposable
     [Fact]
     public void ProcessFile_NewUnlockAfterSeeding_RaisesEvent()
     {
-        // Seed with ACH01 only
-        var seedJson = """{"ACH01": {"earned": true, "earned_time": 1700000000}}""";
+        // The first read is the baseline, which is what an explicit seed was standing in for.
+        // Seeding by hand does not mark the appid as already read, so the first ProcessFile
+        // would still swallow every achievement in the file, including one that looks new.
+        var filePath = WriteAchievementsJson("12345", """{"ACH01": {"earned": true, "earned_time": 1700000000}}""");
         using var watcher = CreateWatcher();
-        var states = AchievementMetadata.ParseUnlockStates(seedJson);
-        watcher.SeedExistingAchievements("12345", states);
+        watcher.ProcessFile(filePath);
+        Assert.Empty(_events);
 
-        // Now file has ACH01 + ACH02
-        var json = """
+        Thread.Sleep(50);
+        WriteFile(filePath, """
         {
             "ACH01": {"earned": true, "earned_time": 1700000000},
             "ACH02": {"earned": true, "earned_time": 1700000100}
         }
-        """;
-        var filePath = WriteAchievementsJson("12345", json);
+        """);
         watcher.ProcessFile(filePath);
 
-        // Only ACH02 is new
         Assert.Single(_events);
         Assert.Equal("ACH02", _events[0].AchievementName);
     }
@@ -228,10 +253,11 @@ public class AchievementWatcherTests : IDisposable
 
         using var watcher = CreateWatcher();
         watcher.ProcessFile(filePath);
-        Assert.Single(_events);
+        Assert.Empty(_events);
 
         // A re-seed (e.g. after Add game) racing a fresh unlock must not record the new
         // earned_time as "already seen" — that would swallow the notification silently.
+        // TryAdd leaves the baseline time in place, so the later write still counts as new.
         var reEarned = """{"ACH01": {"earned": true, "earned_time": 1700000999}}""";
         watcher.SeedExistingAchievements("12345", AchievementMetadata.ParseUnlockStates(reEarned));
 
@@ -239,8 +265,8 @@ public class AchievementWatcherTests : IDisposable
         WriteFile(filePath, reEarned);
         watcher.ProcessFile(filePath);
 
-        Assert.Equal(2, _events.Count);
-        Assert.Equal(1700000999L, _events[1].EarnedTime);
+        Assert.Single(_events);
+        Assert.Equal(1700000999L, _events[0].EarnedTime);
     }
 
     // --- ProcessFile: JSON parse error ---
@@ -281,16 +307,17 @@ public class AchievementWatcherTests : IDisposable
 
         using var watcher = CreateWatcher();
         watcher.ProcessFile(filePath);
-        Assert.Single(_events);
+        Assert.Empty(_events);
 
-        // Update with a new earned_time (re-earned)
+        // A later earned_time is a new unlock. The two numbers are the same length, so the
+        // timestamp has to move or the file is treated as unchanged.
         Thread.Sleep(50);
         var json2 = """{"ACH01": {"earned": true, "earned_time": 1700000999}}""";
         WriteFile(filePath, json2);
         watcher.ProcessFile(filePath);
 
-        Assert.Equal(2, _events.Count);
-        Assert.Equal(1700000999L, _events[1].EarnedTime);
+        Assert.Single(_events);
+        Assert.Equal(1700000999L, _events[0].EarnedTime);
     }
 
     // --- Start/Stop ---
@@ -383,9 +410,15 @@ public class AchievementWatcherTests : IDisposable
           "AFOP_Ach_8": {"earned": 1, "earned_time": 1785988975, "displayName": "Homecoming", "description": "Reach the Hometree."}
         }
         """;
-        var filePath = WriteAchievementsJson("2840770", json);
+        var filePath = WriteAchievementsJson("2840770",
+            """{"AFOP_Ach_7": {"earned": 0, "displayName": "First Strike", "description": "Complete the quest Becoming."}}""");
 
         using var watcher = CreateWatcher();
+        watcher.ProcessFile(filePath);
+        Assert.Empty(_events);
+
+        Thread.Sleep(50);
+        WriteFile(filePath, json);
         watcher.ProcessFile(filePath);
 
         // Only the unlocked one fires, and it carries the inline text for the consumer to resolve.
