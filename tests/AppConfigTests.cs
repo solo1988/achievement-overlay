@@ -564,4 +564,49 @@ public class AppConfigTests : IDisposable
     public void CollapseEnvironmentVariablesInText_LeavesUnrelatedTextAlone() =>
         Assert.Equal(@"[INFO] Cached: appid=812140, path='C:\Games\Odyssey'",
             AppConfig.CollapseEnvironmentVariablesInText(@"[INFO] Cached: appid=812140, path='C:\Games\Odyssey'"));
+
+    [Fact]
+    public void AbsentListAndSyncSettings_UseDefaults()
+    {
+        File.WriteAllText(_settingsPath, """
+            {
+              "gseSavesPaths": "C:\\Saves",
+              "gamesPaths": "C:\\Games",
+              "displayDuration": 7,
+              "recentAchievementsCount": 5
+            }
+            """);
+
+        var settings = new AppConfig(_settingsPath).GetCurrent();
+
+        Assert.Equal(AppDefaults.GameAchievementsShortcut, settings.GameAchievementsShortcut);
+        Assert.Equal(AppDefaults.AllGamesShortcut, settings.AllGamesShortcut);
+        Assert.False(settings.RemoteSyncEnabled);
+        Assert.Equal(AppDefaults.RemoteSyncEndpoint, settings.RemoteSyncEndpoint);
+        Assert.Equal(0, settings.RemoteSyncUserId);
+        Assert.Equal(AppDefaults.RemoteSyncOffsetHours, settings.RemoteSyncTimeOffsetHours);
+    }
+
+    [Fact]
+    public void ExplicitEmptyShortcutAndZeroOffset_AreKept()
+    {
+        File.WriteAllText(_settingsPath, """
+            {
+              "gseSavesPaths": "C:\\Saves",
+              "gamesPaths": "C:\\Games",
+              "displayDuration": 7,
+              "recentAchievementsCount": 5,
+              "gameAchievementsShortcut": "",
+              "remoteSyncTimeOffsetHours": 0,
+              "remoteSyncEndpoint": "https://example.test/hook"
+            }
+            """);
+
+        var settings = new AppConfig(_settingsPath).GetCurrent();
+
+        Assert.Equal("", settings.GameAchievementsShortcut);
+        Assert.Equal(0, settings.RemoteSyncTimeOffsetHours);
+        Assert.Equal("https://example.test/hook", settings.RemoteSyncEndpoint);
+        Assert.Equal(AppDefaults.AllGamesShortcut, settings.AllGamesShortcut);
+    }
 }

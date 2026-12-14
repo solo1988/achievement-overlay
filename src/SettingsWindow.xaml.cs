@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Automation;
@@ -8,6 +9,7 @@ using System.Windows.Media;
 // to be named explicitly wherever the two frameworks collide.
 using WinFormsKeys = System.Windows.Forms.Keys;
 using Button = System.Windows.Controls.Button;
+using TextBox = System.Windows.Controls.TextBox;
 using Orientation = System.Windows.Controls.Orientation;
 using RadioButton = System.Windows.Controls.RadioButton;
 using MessageBox = System.Windows.MessageBox;
@@ -29,7 +31,7 @@ public sealed class SettingsResult
 }
 
 /// <summary>
-/// The settings window: four pages behind a nav rail, one card per setting with its explanation
+/// The settings window: five pages behind a nav rail, one card per setting with its explanation
 /// visible rather than hidden in a tooltip. WPF rather than WinForms because the design needs a
 /// toggle, sliders and OS dark mode, none of which WinForms has — and the app already hosts WPF for
 /// the notification itself. ThemeMode="System" supplies the Fluent control styles and the light/dark
@@ -91,6 +93,7 @@ public partial class SettingsWindow : Window
     private readonly List<string> _gameFolders;
     private readonly List<string> _savesFolders;
     private LowLevelKeyboardHook? _shortcutHook;
+    private TextBox? _capturingShortcut;
     private NotificationScale _lastScale;
     private bool _loaded;
 
@@ -149,7 +152,15 @@ public partial class SettingsWindow : Window
     {
         StartWithWindowsToggle.IsChecked = startWithWindows;
         ShortcutBox.Text = _current.RecentAchievementsShortcut;
+        GameShortcutBox.Text = _current.GameAchievementsShortcut ?? "";
+        AllGamesShortcutBox.Text = _current.AllGamesShortcut ?? "";
         RecentCountBox.Text = Math.Clamp(_current.RecentAchievementsCount, 1, 20).ToString();
+        SyncToggle.IsChecked = _current.RemoteSyncEnabled;
+        EndpointBox.Text = string.IsNullOrWhiteSpace(_current.RemoteSyncEndpoint)
+            ? AppDefaults.RemoteSyncEndpoint
+            : _current.RemoteSyncEndpoint;
+        UserIdBox.Text = _current.RemoteSyncUserId.ToString(CultureInfo.InvariantCulture);
+        OffsetBox.Text = _current.RemoteSyncTimeOffsetHours.ToString(CultureInfo.InvariantCulture);
 
         // english is always offered (it is the fallback), and so is whatever is configured now, so
         // opening the window can never silently drop a language the games happen not to declare.
@@ -219,9 +230,28 @@ public partial class SettingsWindow : Window
         UseGameOverlaySettings = GameOverlaySettingsToggle.IsChecked == true,
         RecentAchievementsShortcut = ShortcutBox.Text.Trim(),
         RecentAchievementsCount = ParseCount(),
+        GameAchievementsShortcut = GameShortcutBox.Text.Trim(),
+        AllGamesShortcut = AllGamesShortcutBox.Text.Trim(),
+        RemoteSyncEnabled = SyncToggle.IsChecked == true,
+        RemoteSyncEndpoint = CollectEndpoint(),
+        RemoteSyncUserId = CollectWholeNumber(UserIdBox.Text, _current.RemoteSyncUserId),
+        RemoteSyncTimeOffsetHours = CollectWholeNumber(OffsetBox.Text, _current.RemoteSyncTimeOffsetHours),
         SteamWebApiKey = CurrentSteamKey().Trim(),
         FirecrawlApiKey = FirecrawlKeyBox.Text.Trim()
     };
+
+    private string CollectEndpoint()
+    {
+        var text = EndpointBox.Text.Trim();
+        return text.Length == 0 ? AppDefaults.RemoteSyncEndpoint : text;
+    }
+
+    private static int CollectWholeNumber(string text, int fallback) =>
+        TryWholeNumber(text, out var value) ? value : fallback;
+
+    private static bool TryWholeNumber(string text, out int value) =>
+        int.TryParse(text.Trim(), NumberStyles.AllowLeadingSign | NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite,
+            CultureInfo.InvariantCulture, out value);
 
     private string CurrentSteamKey() => SteamKeyPlain.IsVisible ? SteamKeyPlain.Text : SteamKeyMasked.Password;
 
@@ -239,6 +269,7 @@ public partial class SettingsWindow : Window
         NotificationsPage.Visibility = index == 1 ? Visibility.Visible : Visibility.Collapsed;
         FoldersPage.Visibility = index == 2 ? Visibility.Visible : Visibility.Collapsed;
         AdvancedPage.Visibility = index == 3 ? Visibility.Visible : Visibility.Collapsed;
+        SyncPage.Visibility = index == 4 ? Visibility.Visible : Visibility.Collapsed;
 
         // Show me and the size line belong to the notification settings only.
         var onNotifications = index == 1;
@@ -556,10 +587,31 @@ public partial class SettingsWindow : Window
 
     // --- Shortcut capture ---
 
-    private void OnShortcutFocus(object sender, KeyboardFocusChangedEventArgs e) =>
+    private void OnShortcutFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (sender is TextBox box)
+            _capturingShortcut = box;
         _shortcutHook ??= new LowLevelKeyboardHook(OnHookedKeyDown);
+    }
 
-    private void OnShortcutBlur(object sender, KeyboardFocusChangedEventArgs e) => EndShortcutCapture();
+    private void OnShortcutBlur(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        // Moving between the shortcut fields raises blur on the one being left. Tearing the hook
+        // down there would drop the keystroke that landed on the field just focused.
+        if (IsShortcutField(e.NewFocus))
+        {
+            _capturingShortcut = (TextBox)e.NewFocus;
+            return;
+        }
+
+        _capturingShortcut = null;
+        EndShortcutCapture();
+    }
+
+    private bool IsShortcutField(object? element) =>
+        ReferenceEquals(element, ShortcutBox)
+        || ReferenceEquals(element, GameShortcutBox)
+        || ReferenceEquals(element, AllGamesShortcutBox);
 
     private void EndShortcutCapture()
     {
@@ -575,7 +627,7 @@ public partial class SettingsWindow : Window
     {
         // The hook is system-wide: stay out of the way unless this window is genuinely active with
         // the field focused, or alt-tabbing away would swallow another app's keys.
-        if (!IsActive || !ShortcutBox.IsKeyboardFocusWithin)
+        if (!IsActive || _capturingShortcut == null || !_capturingShortcut.IsKeyboardFocusWithin)
             return false;
 
         return TryCaptureShortcut(key,
@@ -619,9 +671,12 @@ public partial class SettingsWindow : Window
             or WinFormsKeys.LMenu or WinFormsKeys.RMenu or WinFormsKeys.LWin or WinFormsKeys.RWin)
             return false;
 
+        if (_capturingShortcut == null)
+            return false;
+
         if (key is WinFormsKeys.Back or WinFormsKeys.Delete)
         {
-            ShortcutBox.Text = ""; // no global shortcut; the tray menu still opens the panel
+            _capturingShortcut.Text = ""; // no global shortcut; the tray menu still opens the list
             return true;
         }
 
@@ -631,7 +686,7 @@ public partial class SettingsWindow : Window
         if (alt) parts.Add("Alt");
         if (win) parts.Add("Win");
         parts.Add(key.ToString());
-        ShortcutBox.Text = string.Join("+", parts);
+        _capturingShortcut.Text = string.Join("+", parts);
         return true;
     }
 
@@ -782,6 +837,19 @@ public partial class SettingsWindow : Window
             if (!File.Exists(soundPath))
                 return (1, $"Sound file not found:\r\n\r\n{soundPath}\r\n\r\nSelect the built-in sound to use the default.");
         }
+
+        var clash = ShortcutRules.Clash(ShortcutBox.Text, GameShortcutBox.Text, AllGamesShortcutBox.Text);
+        if (clash != null)
+            return (0, clash);
+
+        if (!AchievementSync.IsUsableEndpoint(CollectEndpoint()))
+            return (4, "The endpoint has to be an http or https address.");
+
+        if (!TryWholeNumber(UserIdBox.Text, out _))
+            return (4, "User ID has to be a whole number.");
+
+        if (!TryWholeNumber(OffsetBox.Text, out _))
+            return (4, "Time offset has to be a whole number of hours. 3 is the usual value.");
 
         return null;
     }

@@ -13,5 +13,11 @@
   "showProgressNotifications": true,
   "recentAchievementsShortcut": "Ctrl+Shift+H",
   "recentAchievementsCount": 5,
+  "gameAchievementsShortcut": "Ctrl+Shift+J",
+  "allGamesShortcut": "Ctrl+Shift+G",
+  "remoteSyncEnabled": false,
+  "remoteSyncEndpoint": "https://IPHOST/api/update_achievement",
+  "remoteSyncUserId": 0,
+  "remoteSyncTimeOffsetHours": 3,
   "trackingConfigured": {}
 }

@@ -49,6 +49,12 @@ public sealed class AppConfig
     public bool ShowProgressNotifications { get { Reload(); return _settings.ShowProgressNotifications; } }
     public string RecentAchievementsShortcut { get { Reload(); return _settings.RecentAchievementsShortcut; } }
     public int RecentAchievementsCount { get { Reload(); return _settings.RecentAchievementsCount; } }
+    public string GameAchievementsShortcut { get { Reload(); return _settings.GameAchievementsShortcut; } }
+    public string AllGamesShortcut { get { Reload(); return _settings.AllGamesShortcut; } }
+    public bool RemoteSyncEnabled { get { Reload(); return _settings.RemoteSyncEnabled; } }
+    public string RemoteSyncEndpoint { get { Reload(); return AchievementSync.EndpointOrDefault(_settings.RemoteSyncEndpoint); } }
+    public int RemoteSyncUserId { get { Reload(); return _settings.RemoteSyncUserId; } }
+    public int RemoteSyncTimeOffsetHours { get { Reload(); return _settings.RemoteSyncTimeOffsetHours; } }
     public string? SteamWebApiKey { get { Reload(); return _settings.SteamWebApiKey; } }
     public string? FirecrawlApiKey { get { Reload(); return _settings.FirecrawlApiKey; } }
 
@@ -203,8 +209,46 @@ public sealed class AppConfig
     private static SettingsData Deserialize(string json)
     {
         var result = JsonSerializer.Deserialize<SettingsData>(json, JsonOptions) ?? new SettingsData();
+        ApplyAbsentDefaults(result, json);
         Validate(result);
         return result;
+    }
+
+    /// <summary>
+    /// Fills settings an older config simply does not contain. Key presence is what distinguishes
+    /// "the user cleared this" from "this install has never seen this setting": a shortcut left
+    /// blank stays blank, while a missing offset is the three hours the previous listener added.
+    /// </summary>
+    private static void ApplyAbsentDefaults(SettingsData settings, string json)
+    {
+        JsonElement root;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            root = doc.RootElement.Clone();
+        }
+        catch (JsonException)
+        {
+            return;
+        }
+
+        if (root.ValueKind != JsonValueKind.Object)
+            return;
+
+        if (!root.TryGetProperty("gameAchievementsShortcut", out _))
+            settings.GameAchievementsShortcut = AppDefaults.GameAchievementsShortcut;
+        settings.GameAchievementsShortcut ??= "";
+
+        if (!root.TryGetProperty("allGamesShortcut", out _))
+            settings.AllGamesShortcut = AppDefaults.AllGamesShortcut;
+        settings.AllGamesShortcut ??= "";
+
+        settings.RemoteSyncEndpoint = settings.RemoteSyncEndpoint?.Trim() ?? "";
+        if (!root.TryGetProperty("remoteSyncEndpoint", out _) || settings.RemoteSyncEndpoint.Length == 0)
+            settings.RemoteSyncEndpoint = AppDefaults.RemoteSyncEndpoint;
+
+        if (!root.TryGetProperty("remoteSyncTimeOffsetHours", out _))
+            settings.RemoteSyncTimeOffsetHours = AppDefaults.RemoteSyncOffsetHours;
     }
 
     private static void Validate(SettingsData settings)
@@ -443,6 +487,37 @@ public sealed class SettingsData
 
     [JsonPropertyName("recentAchievementsCount")]
     public int RecentAchievementsCount { get; set; }
+
+    /// <summary>
+    /// Shortcut for the current-game achievement list. Empty means the tray menu is the only way
+    /// in. Absent — a config from before the list existed — reads as <see cref="AppDefaults.GameAchievementsShortcut"/>.
+    /// </summary>
+    [JsonPropertyName("gameAchievementsShortcut")]
+    public string GameAchievementsShortcut { get; set; } = AppDefaults.GameAchievementsShortcut;
+
+    /// <summary>Shortcut for the all-games window. Same absent-versus-empty rule as the current-game one.</summary>
+    [JsonPropertyName("allGamesShortcut")]
+    public string AllGamesShortcut { get; set; } = AppDefaults.AllGamesShortcut;
+
+    /// <summary>
+    /// Whether a new unlock is posted to <see cref="RemoteSyncEndpoint"/>. Absent reads as off, so
+    /// an existing install does not start sending achievement data anywhere until the user opts in.
+    /// </summary>
+    [JsonPropertyName("remoteSyncEnabled")]
+    public bool RemoteSyncEnabled { get; set; }
+
+    [JsonPropertyName("remoteSyncEndpoint")]
+    public string RemoteSyncEndpoint { get; set; } = AppDefaults.RemoteSyncEndpoint;
+
+    [JsonPropertyName("remoteSyncUserId")]
+    public int RemoteSyncUserId { get; set; }
+
+    /// <summary>
+    /// Hours added to the unlock file's earned_time before it is sent. Absent reads as 3, which is
+    /// what the previous listener added. An explicit 0 sends the time unchanged.
+    /// </summary>
+    [JsonPropertyName("remoteSyncTimeOffsetHours")]
+    public int RemoteSyncTimeOffsetHours { get; set; } = AppDefaults.RemoteSyncOffsetHours;
 
     // --- Config generator settings (optional; used by the Add-game dialog) ---
 
