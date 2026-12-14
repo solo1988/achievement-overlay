@@ -1,8 +1,10 @@
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Windows;
 using System.Windows.Forms;
 
@@ -183,6 +185,88 @@ public static class AppUtilities
     }
 
     /// <summary>
+    /// Full path of the foreground window's process, or null when it cannot be read. This is a
+    /// name lookup, not a hook: the same foreground window whose monitor already places popups.
+    /// </summary>
+    public static string? GetForegroundProcessPath()
+    {
+        try
+        {
+            var hwnd = GetForegroundWindow();
+            if (hwnd == IntPtr.Zero)
+                return null;
+
+            _ = GetWindowThreadProcessId(hwnd, out var pid);
+            return pid == 0 ? null : QueryProcessPath(pid);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Image paths of running processes, skipping any that refuse the query. Used when the
+    /// foreground window is not a game — the tray menu, for example — and a tracked game is
+    /// still running behind it.
+    /// </summary>
+    public static IReadOnlyList<string> GetRunningProcessPaths()
+    {
+        var paths = new List<string>();
+        Process[] processes;
+        try
+        {
+            processes = Process.GetProcesses();
+        }
+        catch
+        {
+            return paths;
+        }
+
+        foreach (var process in processes)
+        {
+            try
+            {
+                var path = QueryProcessPath((uint)process.Id);
+                if (!string.IsNullOrEmpty(path))
+                    paths.Add(path);
+            }
+            catch
+            {
+                // Access denied is normal. A process we cannot name cannot be matched to a game.
+            }
+            finally
+            {
+                process.Dispose();
+            }
+        }
+
+        return paths;
+    }
+
+    private static string? QueryProcessPath(uint pid)
+    {
+        var handle = OpenProcess(ProcessQueryLimitedInformation, false, pid);
+        if (handle == IntPtr.Zero)
+            return null;
+
+        try
+        {
+            var buffer = new StringBuilder(1024);
+            var size = buffer.Capacity;
+            if (!QueryFullProcessImageName(handle, 0, buffer, ref size))
+                return null;
+
+            var path = buffer.ToString();
+            return string.IsNullOrWhiteSpace(path) ? null : path;
+        }
+        finally
+        {
+            CloseHandle(handle);
+        }
+    }
+
+    /// <summary>
     /// Effective DPI scale (1.0 = 100%) of the monitor containing the given window, queried per-monitor
     /// so it reflects that display's actual zoom regardless of any process's DPI awareness.
     /// </summary>
@@ -196,9 +280,22 @@ public static class AppUtilities
 
     private const uint MONITOR_DEFAULTTONEAREST = 2;
     private const int MDT_EFFECTIVE_DPI = 0;
+    private const uint ProcessQueryLimitedInformation = 0x1000;
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr OpenProcess(uint access, bool inheritHandle, uint processId);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool QueryFullProcessImageName(IntPtr process, int flags, StringBuilder name, ref int size);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool CloseHandle(IntPtr handle);
 
     [DllImport("user32.dll")]
     private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint dwFlags);

@@ -102,6 +102,7 @@
             <ListBoxItem Content="Notifications" />
             <ListBoxItem Content="Folders" />
             <ListBoxItem Content="Advanced" />
+            <ListBoxItem Content="Sync" />
         </ListBox>
 
         <Border Grid.Column="1" Background="{DynamicResource PageBackground}"
@@ -135,7 +136,7 @@
                         <!-- ==================== General ==================== -->
                         <StackPanel x:Name="GeneralPage">
                             <TextBlock Style="{StaticResource PageTitle}" Text="General" />
-                            <TextBlock Style="{StaticResource PageIntro}" Text="Startup, and the panel that shows what you missed." />
+                            <TextBlock Style="{StaticResource PageIntro}" Text="Startup, and the shortcuts that open achievement lists." />
 
                             <Border Style="{StaticResource Card}">
                                 <DockPanel>
@@ -176,6 +177,34 @@
                                     <StackPanel>
                                         <TextBlock Style="{StaticResource CardTitle}" Text="How many to show" />
                                         <TextBlock Style="{StaticResource CardDescription}" Text="Most recent unlocks in that panel, 1 to 20." />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <DockPanel>
+                                    <TextBox x:Name="GameShortcutBox" DockPanel.Dock="Right" Width="156" Height="32"
+                                             VerticalContentAlignment="Center" IsReadOnly="True" Margin="18,0,0,0"
+                                             GotKeyboardFocus="OnShortcutFocus" LostKeyboardFocus="OnShortcutBlur"
+                                             PreviewKeyDown="OnShortcutKeyDown" />
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource CardTitle}" Text="Current game achievements" />
+                                        <TextBlock Style="{StaticResource CardDescription}"
+                                                   Text="Click the field, then press a combination. Opens the full list for the game that is running. Backspace clears it; the tray menu still opens the list." />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <DockPanel>
+                                    <TextBox x:Name="AllGamesShortcutBox" DockPanel.Dock="Right" Width="156" Height="32"
+                                             VerticalContentAlignment="Center" IsReadOnly="True" Margin="18,0,0,0"
+                                             GotKeyboardFocus="OnShortcutFocus" LostKeyboardFocus="OnShortcutBlur"
+                                             PreviewKeyDown="OnShortcutKeyDown" />
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource CardTitle}" Text="All games" />
+                                        <TextBlock Style="{StaticResource CardDescription}"
+                                                   Text="Click the field, then press a combination. Opens every tracked game. Backspace clears it; the tray menu still opens the window." />
                                     </StackPanel>
                                 </DockPanel>
                             </Border>
@@ -427,6 +456,58 @@
                                     <TextBlock Style="{StaticResource CardDescription}" Margin="0,8,0,0"
                                                Text="Fills in hidden-achievement descriptions from SteamDB. Leave it empty and those stay as placeholders." />
                                 </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <!-- ==================== Sync ==================== -->
+                        <StackPanel x:Name="SyncPage" Visibility="Collapsed">
+                            <TextBlock Style="{StaticResource PageTitle}" Text="Sync" />
+                            <TextBlock Style="{StaticResource PageIntro}"
+                                       Text="Posts a new unlock to a server you choose. Nothing is sent until this is turned on." />
+
+                            <Border Style="{StaticResource Card}">
+                                <DockPanel>
+                                    <ToggleButton x:Name="SyncToggle" DockPanel.Dock="Right"
+                                                  Style="{StaticResource ToggleSwitch}" Margin="18,0,0,0" />
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource CardTitle}" Text="Send unlocks" />
+                                        <TextBlock Style="{StaticResource CardDescription}"
+                                                   Text="Posts each new unlock in the background. The popup does not wait for the server. Only unlocks that happen while this is on are sent. One that fails is kept and tried again later, including after a restart. One the server has already accepted is not sent again." />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource CardTitle}" Text="Endpoint" />
+                                    <TextBox x:Name="EndpointBox" Height="32" VerticalContentAlignment="Center" Margin="0,8,0,0" />
+                                    <TextBlock Style="{StaticResource CardDescription}" Margin="0,8,0,0"
+                                               Text="Where the unlock is posted. Leave it as the default to use the same server the previous listener called." />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <DockPanel>
+                                    <TextBox x:Name="UserIdBox" DockPanel.Dock="Right" Width="156" Height="32"
+                                             VerticalContentAlignment="Center" Margin="18,0,0,0" />
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource CardTitle}" Text="User ID" />
+                                        <TextBlock Style="{StaticResource CardDescription}"
+                                                   Text="Sent as user_id, a whole number. The server uses it to tell your unlocks from someone else's." />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <DockPanel>
+                                    <TextBox x:Name="OffsetBox" DockPanel.Dock="Right" Width="156" Height="32"
+                                             VerticalContentAlignment="Center" Margin="18,0,0,0" />
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource CardTitle}" Text="Time offset (hours)" />
+                                        <TextBlock Style="{StaticResource CardDescription}"
+                                                   Text="Added to the time recorded in the unlock file. 3 matches the previous listener, which added three hours. 0 sends the time unchanged." />
+                                    </StackPanel>
+                                </DockPanel>
                             </Border>
                         </StackPanel>
                     </Grid>

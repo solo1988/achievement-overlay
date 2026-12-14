@@ -117,6 +117,27 @@ public class SettingsDiffTests
     }
 
     [Fact]
+    public void Compute_ListAndSyncSettings_AreReported()
+    {
+        var edited = Sample();
+        edited.GameAchievementsShortcut = "Ctrl+Alt+J";
+        edited.AllGamesShortcut = "Ctrl+Alt+G";
+        edited.RemoteSyncEnabled = true;
+        edited.RemoteSyncEndpoint = "https://example.test/hook";
+        edited.RemoteSyncUserId = 4;
+        edited.RemoteSyncTimeOffsetHours = 0;
+
+        var changed = SettingsDiff.Compute(Sample(), edited);
+
+        Assert.Equal("Ctrl+Alt+J", changed[nameof(SettingsData.GameAchievementsShortcut)]);
+        Assert.Equal("Ctrl+Alt+G", changed[nameof(SettingsData.AllGamesShortcut)]);
+        Assert.Equal(true, changed[nameof(SettingsData.RemoteSyncEnabled)]);
+        Assert.Equal("https://example.test/hook", changed[nameof(SettingsData.RemoteSyncEndpoint)]);
+        Assert.Equal(4, changed[nameof(SettingsData.RemoteSyncUserId)]);
+        Assert.Equal(0, changed[nameof(SettingsData.RemoteSyncTimeOffsetHours)]);
+    }
+
+    [Fact]
     public void Compute_IgnoresTrackingConfigured()
     {
         // App-managed state: a save must not be able to drop or resurrect a setup confirmation.
