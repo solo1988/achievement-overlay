@@ -13,6 +13,9 @@ A Windows background app that sits in the system tray. The emulator records ever
 - **Steam-style notifications** — achievement icon, name and description slide in at the corner of the display you choose
 - **Adjustable popup** — set its position, width, background colour, opacity and font, with a **Show me** preview. Text colours are worked out from the background you pick, so a light popup flips to dark text rather than becoming unreadable
 - **Recent achievements** — press Ctrl+Shift+H to review the last few unlocks, and to check the overlay is alive
+- **Current game** — press Ctrl+Shift+J for the full achievement list of the game that is running: icon, name, description, obtained or not, unlock date, and progress (current/max) where the file has it
+- **All games** — press Ctrl+Shift+G, or use the tray menu, for every tracked game with an obtained count and the same per-achievement detail. Filter by game name, or show only obtained or not obtained achievements
+- **Send unlocks** — optionally POST each new unlock to a server you name. The popup does not wait on the request; a failure is retried and kept until the server accepts it, and the same achievement is not sent twice
 - **Add game wizard** — generates a game's achievement metadata from the Steam Web API, filling in hidden descriptions from SteamDB
 - **Automatic game detection** — scans the folders you name for games carrying achievement metadata
 - **Other emulators** — a game whose unlock file carries its own achievement names is tracked with no configuration at all
@@ -23,6 +26,31 @@ A Windows background app that sits in the system tray. The emulator records ever
 - **Settings window** — every option has a field, and saving applies it straight away without a restart
 - **Report a problem** — collects one game's settings, log and achievement files into a single file you read before attaching it to an issue, with your other games and any API keys left out
 - **Start with Windows** option
+
+## Hotkeys
+
+| Action | Default | Where to change it |
+| --- | --- | --- |
+| Recent achievements | Ctrl+Shift+H | Settings → General |
+| Current game achievements | Ctrl+Shift+J | Settings → General |
+| All games | Ctrl+Shift+G | Settings → General |
+
+Click the shortcut field and press a combination; Backspace clears it. The tray menu still opens each list. Esc closes a list that is open. The current-game list also closes with Esc while a game has focus.
+
+The current-game list prefers the game in front. If that window is not a tracked game, it uses a tracked game that is running, then the game that last updated an achievement this session, then the unlock file written most recently.
+
+## Sending unlocks
+
+Settings → Sync. Off until you turn **Send unlocks** on. Only unlocks that happen while it is on are sent.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| Send unlocks | Off | Post each new unlock. The popup never waits for the server |
+| Endpoint | `https://IPHOST/api/update_achievement` | Where the request goes |
+| User ID | 0 | Integer sent as `user_id` |
+| Time offset (hours) | 3 | Added to the time in the unlock file. 0 sends that time unchanged |
+
+The request body is JSON: `appid` (integer), `achievement_name` (the achievement's API name), `obtained_time` (the file's unlock time plus the offset, in unix seconds), `user_id` (integer). Success is HTTP 200. Anything else, including the network being down, is retried a few times and then kept and sent later — including after a restart. An achievement the server has already accepted is not sent again.
 
 ## License
 
