@@ -200,7 +200,11 @@ public class AchievementLibraryTests : IDisposable
 
         var bonus = lists.Single(list => list.AppId == "20");
         Assert.Equal("Bonus", bonus.Achievements[0].DisplayName);
-        Assert.Equal("1/4", AchievementCatalog.FormatDetail(bonus.Achievements[0]));
+        Assert.True(bonus.Achievements[0].Earned);
+        Assert.Equal(1, bonus.Achievements[0].Progress);
+        Assert.Equal(4, bonus.Achievements[0].MaxProgress);
+        // The date is local, so the assertion only pins the progress half of the line.
+        Assert.EndsWith("1/4", AchievementCatalog.FormatDetail(bonus.Achievements[0]));
 
         var one = AchievementLibrary.LoadOne("10", games, new[] { saves }, "english");
         Assert.NotNull(one);
