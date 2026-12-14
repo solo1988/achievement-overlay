@@ -33,7 +33,7 @@ public sealed class AchievementRowView
             DisplayName = name,
             Description = row.Description,
             DescriptionVisibility = string.IsNullOrEmpty(row.Description) ? Visibility.Collapsed : Visibility.Visible,
-            Status = row.Earned ? "Obtained" : "Not obtained",
+            Status = row.Earned ? "Получено" : "Не получено",
             Detail = detail,
             DetailVisibility = string.IsNullOrEmpty(detail) ? Visibility.Collapsed : Visibility.Visible,
             Initial = initial,

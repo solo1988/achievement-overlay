@@ -27,16 +27,17 @@ public class AchievementCatalogTests
     {
         var list = Build(Schema, Unlocks);
 
-        Assert.Equal(new[] { "WIN", "COLLECT", "1", "EXTRA" }, list.Achievements.Select(row => row.ApiName));
+        // Obtained, newest first, then anything still locked.
+        Assert.Equal(new[] { "EXTRA", "1", "WIN", "COLLECT" }, list.Achievements.Select(row => row.ApiName));
 
-        var win = list.Achievements[0];
+        var win = list.Achievements.Single(row => row.ApiName == "WIN");
         Assert.Equal("Winner", win.DisplayName);
         Assert.Equal("Win a match", win.Description);
         Assert.True(win.Earned);
         Assert.Equal(1700000000, win.EarnedTime);
         Assert.False(win.HasProgress);
 
-        var collect = list.Achievements[1];
+        var collect = list.Achievements.Single(row => row.ApiName == "COLLECT");
         Assert.Equal("Collector", collect.DisplayName);
         Assert.False(collect.Earned);
         Assert.Equal(0, collect.EarnedTime);
@@ -45,16 +46,16 @@ public class AchievementCatalogTests
         Assert.Equal(100, collect.MaxProgress);
         Assert.Equal("37/100", AchievementCatalog.FormatDetail(collect));
 
-        var padded = list.Achievements[2];
+        var padded = list.Achievements.Single(row => row.ApiName == "1");
         Assert.Equal("Padded", padded.DisplayName);
         Assert.True(padded.Earned);
 
-        var extra = list.Achievements[3];
+        var extra = list.Achievements.Single(row => row.ApiName == "EXTRA");
         Assert.Equal("Extra", extra.DisplayName);
         Assert.Equal("Inlined", extra.Description);
         Assert.True(extra.Earned);
 
-        Assert.Equal("3 of 4 obtained (75%)", list.Summary);
+        Assert.Equal("Получено 3 из 4 (75%)", list.Summary);
     }
 
     [Fact]
@@ -73,8 +74,9 @@ public class AchievementCatalogTests
         var list = Build(schema, unlocks);
 
         Assert.Equal(3, list.TotalCount);
-        Assert.All(list.Achievements.Take(2), row => Assert.False(row.Earned));
-        var extra = list.Achievements[2];
+        Assert.True(list.Achievements[0].Earned);
+        Assert.All(list.Achievements.Skip(1), row => Assert.False(row.Earned));
+        var extra = list.Achievements[0];
         Assert.Equal("1", extra.ApiName);
         Assert.Equal("From the file", extra.DisplayName);
         Assert.True(extra.Earned);
@@ -93,11 +95,45 @@ public class AchievementCatalogTests
     }
 
     [Fact]
+    public void SortGames_PutsTheNewestUnlockFirst_AndLockedGamesLastByName()
+    {
+        GameAchievementList Game(string appId, string name, long earnedTime) => new()
+        {
+            AppId = appId,
+            GameName = name,
+            Achievements = new[]
+            {
+                new AchievementRow
+                {
+                    ApiName = "A",
+                    DisplayName = "A",
+                    Description = "",
+                    Earned = earnedTime > 0,
+                    EarnedTime = earnedTime,
+                    Progress = 0,
+                    MaxProgress = 0,
+                    HasProgress = false
+                }
+            }
+        };
+
+        var sorted = AchievementCatalog.SortGames(new[]
+        {
+            Game("2", "Zulu", 100),
+            Game("3", "Alpha", 0),
+            Game("1", "Middle", 500),
+            Game("4", "Beta", 0)
+        });
+
+        Assert.Equal(new[] { "1", "2", "3", "4" }, sorted.Select(game => game.AppId));
+    }
+
+    [Fact]
     public void FormatSummary_RoundsHalfAwayFromZero()
     {
-        Assert.Equal("0 of 0 obtained (0%)", AchievementCatalog.FormatSummary(0, 0));
-        Assert.Equal("1 of 3 obtained (33%)", AchievementCatalog.FormatSummary(1, 3));
-        Assert.Equal("2 of 3 obtained (67%)", AchievementCatalog.FormatSummary(2, 3));
+        Assert.Equal("Получено 0 из 0 (0%)", AchievementCatalog.FormatSummary(0, 0));
+        Assert.Equal("Получено 1 из 3 (33%)", AchievementCatalog.FormatSummary(1, 3));
+        Assert.Equal("Получено 2 из 3 (67%)", AchievementCatalog.FormatSummary(2, 3));
     }
 
     [Fact]
@@ -115,7 +151,7 @@ public class AchievementCatalogTests
             HasProgress = true
         };
 
-        var date = DateTimeOffset.FromUnixTimeSeconds(1700000000).LocalDateTime.ToString("MMM dd, yyyy, HH:mm");
+        var date = DateTimeOffset.FromUnixTimeSeconds(1700000000).LocalDateTime.ToString("dd.MM.yyyy HH:mm", System.Globalization.CultureInfo.InvariantCulture);
         Assert.Equal($"{date} · 1/2", AchievementCatalog.FormatDetail(row));
     }
 
@@ -191,9 +227,10 @@ public class AchievementLibraryTests : IDisposable
 
         var lists = AchievementLibrary.Load(games, new[] { saves }, "english");
 
-        Assert.Equal(new[] { "10", "20", "99" }, lists.Select(list => list.AppId).OrderBy(id => id, StringComparer.Ordinal));
+        // 20 was unlocked later than 10; Bare has no unlock and sorts last.
+        Assert.Equal(new[] { "20", "10", "99" }, lists.Select(list => list.AppId));
         var demo = lists.Single(list => list.AppId == "10");
-        Assert.Equal("1 of 2 obtained (50%)", demo.Summary);
+        Assert.Equal("Получено 1 из 2 (50%)", demo.Summary);
         Assert.Equal("Winner", demo.Achievements[0].DisplayName);
         Assert.True(demo.Achievements[0].Earned);
         Assert.False(demo.Achievements[1].Earned);
