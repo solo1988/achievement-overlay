@@ -35,8 +35,17 @@ public sealed class GameAchievementList
 
     public int EarnedCount => Achievements.Count(row => row.Earned);
     public int TotalCount => Achievements.Count;
+    public bool HasUnlocks => Achievements.Any(row => row.Earned);
+    public long MostRecentUnlock => HasUnlocks ? Achievements.Where(row => row.Earned).Max(row => row.EarnedTime) : 0;
     public string Summary => AchievementCatalog.FormatSummary(EarnedCount, TotalCount);
     public string ListDetail => $"{Summary} · {AppId}";
+
+    public GameAchievementList WithName(string name) => new()
+    {
+        AppId = AppId,
+        GameName = string.IsNullOrWhiteSpace(name) ? GameName : name.Trim(),
+        Achievements = Achievements
+    };
 }
 
 /// <summary>
@@ -87,9 +96,30 @@ public static class AchievementCatalog
         {
             AppId = appId,
             GameName = string.IsNullOrEmpty(gameName) ? appId : gameName,
-            Achievements = rows
+            Achievements = SortRows(rows)
         };
     }
+
+    /// <summary>
+    /// Obtained achievements first, newest unlock first. Everything still locked follows, by name.
+    /// </summary>
+    public static List<AchievementRow> SortRows(IEnumerable<AchievementRow> rows) =>
+        rows.OrderByDescending(row => row.Earned)
+            .ThenByDescending(row => row.Earned ? row.EarnedTime : 0)
+            .ThenBy(row => row.DisplayName, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(row => row.ApiName, StringComparer.Ordinal)
+            .ToList();
+
+    /// <summary>
+    /// Games with an unlock first, the one unlocked most recently at the top. Games with nothing
+    /// earned yet stay at the end, alphabetically.
+    /// </summary>
+    public static List<GameAchievementList> SortGames(IEnumerable<GameAchievementList> games) =>
+        games.OrderByDescending(game => game.HasUnlocks)
+            .ThenByDescending(game => game.MostRecentUnlock)
+            .ThenBy(game => game.GameName, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(game => game.AppId, StringComparer.Ordinal)
+            .ToList();
 
     public static IReadOnlyList<AchievementRow> Filter(IReadOnlyList<AchievementRow> rows, AchievementVisibility visibility) =>
         visibility switch
@@ -114,7 +144,7 @@ public static class AchievementCatalog
         var percent = total <= 0
             ? 0
             : (int)Math.Round(100.0 * earned / total, MidpointRounding.AwayFromZero);
-        return $"{earned} of {total} obtained ({percent}%)";
+        return $"Получено {earned} из {total} ({percent}%)";
     }
 
     /// <summary>
@@ -128,7 +158,7 @@ public static class AchievementCatalog
         if (row.Earned && row.EarnedTime > 0 && row.EarnedTime <= DateTimeOffset.MaxValue.ToUnixTimeSeconds())
         {
             var local = DateTimeOffset.FromUnixTimeSeconds(row.EarnedTime).LocalDateTime;
-            parts.Add(local.ToString("MMM dd, yyyy, HH:mm"));
+            parts.Add(local.ToString("dd.MM.yyyy HH:mm", System.Globalization.CultureInfo.InvariantCulture));
         }
 
         if (row.HasProgress)
