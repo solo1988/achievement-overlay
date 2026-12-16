@@ -34,8 +34,51 @@
                     <Expander Header="{Binding TipsHeading}" Margin="0,8,0,0"
                               Visibility="{Binding TipsVisibility}">
                         <StackPanel>
-                            <TextBlock Text="{Binding TipsBody}" FontSize="12" TextWrapping="Wrap" Opacity="0.9" />
-                            <Button Content="Источник: stratege.ru" HorizontalAlignment="Left" Margin="0,6,0,0"
+                            <ItemsControl ItemsSource="{Binding TipItems}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="{Binding Indent}">
+                                            <DockPanel>
+                                                <Border Width="28" Height="28" CornerRadius="14" ClipToBounds="True"
+                                                        Margin="0,0,8,0" VerticalAlignment="Top"
+                                                        Visibility="{Binding AvatarVisibility}">
+                                                    <Image Source="{Binding Avatar}" Stretch="UniformToFill" />
+                                                </Border>
+                                                <TextBlock FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center">
+                                                    <Run Text="{Binding Author, Mode=OneWay}" FontWeight="SemiBold" />
+                                                    <Run Text="{Binding Meta, Mode=OneWay}" />
+                                                </TextBlock>
+                                            </DockPanel>
+                                            <ItemsControl ItemsSource="{Binding Fragments}" Margin="36,2,0,8">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding Text}" TextWrapping="Wrap" FontSize="12"
+                                                                       Visibility="{Binding TextVisibility}" />
+                                                            <Button Content="{Binding Text}" Padding="0" Margin="0"
+                                                                    HorizontalAlignment="Left" Cursor="Hand"
+                                                                    Background="Transparent" BorderThickness="0"
+                                                                    Foreground="{DynamicResource Accent}"
+                                                                    Visibility="{Binding LinkVisibility}"
+                                                                    local:ExternalLink.Url="{Binding Url}" />
+                                                            <Button Padding="0" Margin="0,2,0,2" HorizontalAlignment="Left"
+                                                                    Cursor="Hand" Background="Transparent" BorderThickness="0"
+                                                                    Visibility="{Binding ImageVisibility}"
+                                                                    local:ExternalLink.Url="{Binding Url}">
+                                                                <Image Source="{Binding Image}" MaxWidth="360" Stretch="Uniform" />
+                                                            </Button>
+                                                            <Expander Header="Спойлер" Visibility="{Binding SpoilerVisibility}">
+                                                                <TextBlock Text="{Binding Text}" TextWrapping="Wrap" FontSize="12" />
+                                                            </Expander>
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Button Content="Источник: stratege.ru" HorizontalAlignment="Left" Margin="0,2,0,0"
                                     Padding="8,2" Cursor="Hand"
                                     Visibility="{Binding TipsSourceVisibility}"
                                     local:ExternalLink.Url="{Binding TipsSourceUrl}" />

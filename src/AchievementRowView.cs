@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
 using System.Runtime.CompilerServices;
@@ -28,7 +29,6 @@ public sealed class AchievementRowView : INotifyPropertyChanged
     public required string EnglishName { get; init; }
 
     private string _tipsHeading = "";
-    private string _tipsBody = "";
     private string? _tipsSourceUrl;
     private Visibility _tipsVisibility = Visibility.Collapsed;
     private Visibility _tipsSourceVisibility = Visibility.Collapsed;
@@ -39,11 +39,7 @@ public sealed class AchievementRowView : INotifyPropertyChanged
         private set => Set(ref _tipsHeading, value);
     }
 
-    public string TipsBody
-    {
-        get => _tipsBody;
-        private set => Set(ref _tipsBody, value);
-    }
+    public ObservableCollection<TipLineView> TipItems { get; } = new();
 
     public string? TipsSourceUrl
     {
@@ -68,7 +64,8 @@ public sealed class AchievementRowView : INotifyPropertyChanged
     public void ShowTipsLoading()
     {
         TipsHeading = "Как получить…";
-        TipsBody = "Загрузка подсказок…";
+        TipItems.Clear();
+        TipItems.Add(new TipLineView { Author = "Загрузка подсказок…", Meta = "" });
         TipsSourceUrl = null;
         TipsSourceVisibility = Visibility.Collapsed;
         TipsVisibility = Visibility.Visible;
@@ -78,25 +75,33 @@ public sealed class AchievementRowView : INotifyPropertyChanged
     {
         TipsSourceUrl = tips.SourceUrl;
         TipsSourceVisibility = string.IsNullOrEmpty(tips.SourceUrl) ? Visibility.Collapsed : Visibility.Visible;
-        if (!tips.Found || tips.Tips.Count == 0)
+        TipItems.Clear();
+        var count = CountTips(tips.Tips);
+        if (!tips.Found || count == 0)
         {
             TipsHeading = "Как получить (0)";
-            TipsBody = "Подсказки не найдены";
+            TipItems.Add(new TipLineView { Author = "Подсказки не найдены", Meta = "" });
             TipsVisibility = Visibility.Visible;
             return;
         }
 
-        TipsHeading = $"Как получить ({tips.Tips.Count})";
-        TipsBody = string.Join("\n\n", tips.Tips.Select(FormatTip));
+        TipsHeading = $"Как получить ({count})";
+        foreach (var tip in tips.Tips)
+            AddTip(tip);
         TipsVisibility = Visibility.Visible;
     }
 
-    private static string FormatTip(StrategeTip tip)
+    private void AddTip(StrategeTip tip)
     {
-        var who = string.IsNullOrEmpty(tip.Author) ? "Автор неизвестен" : tip.Author;
-        var when = string.IsNullOrEmpty(tip.Date) ? "" : $" — {tip.Date}";
-        return $"{who}{when} · {tip.Hearts}\n{tip.Text}";
+        var line = TipLineView.From(tip);
+        TipItems.Add(line);
+        _ = line.LoadImagesAsync();
+        foreach (var reply in tip.Replies)
+            AddTip(reply);
     }
+
+    private static int CountTips(IReadOnlyList<StrategeTip> tips)
+        => tips.Sum(tip => 1 + CountTips(tip.Replies));
 
     public static AchievementRowView From(AchievementRow row, string gameName, string appId)
     {
@@ -163,5 +168,125 @@ public sealed class AchievementRowView : INotifyPropertyChanged
         {
             return null;
         }
+    }
+}
+
+/// <summary>One tip or reply, already free of HTML, for the list expander.</summary>
+public sealed class TipLineView : INotifyPropertyChanged
+{
+    public string Author { get; init; } = "";
+    public string Meta { get; init; } = "";
+    public Thickness Indent { get; init; }
+    public IReadOnlyList<TipFragmentView> Fragments { get; init; } = Array.Empty<TipFragmentView>();
+
+    private ImageSource? _avatar;
+    public ImageSource? Avatar
+    {
+        get => _avatar;
+        private set
+        {
+            _avatar = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Avatar)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(AvatarVisibility)));
+        }
+    }
+
+    public Visibility AvatarVisibility => Avatar == null ? Visibility.Collapsed : Visibility.Visible;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public static TipLineView From(StrategeTip tip)
+    {
+        var meta = string.IsNullOrEmpty(tip.Date) ? $" · {tip.Hearts}" : $" — {tip.Date} · {tip.Hearts}";
+        return new TipLineView
+        {
+            Author = string.IsNullOrEmpty(tip.Author) ? "Автор неизвестен" : tip.Author,
+            Meta = meta,
+            Indent = new Thickness(Math.Max(0, tip.Level - 1) * 24, 6, 0, 0),
+            Fragments = tip.Parts.Select(TipFragmentView.From).ToList(),
+            _avatarUrl = tip.AvatarUrl
+        };
+    }
+
+    private string? _avatarUrl;
+
+    public async Task LoadImagesAsync()
+    {
+        if (!string.IsNullOrEmpty(_avatarUrl))
+        {
+            var path = await StrategeImageCache.EnsureAsync(_avatarUrl).ConfigureAwait(true);
+            var image = LoadFrozen(path, 64);
+            if (image != null)
+                Avatar = image;
+        }
+
+        foreach (var fragment in Fragments)
+            await fragment.LoadImageAsync().ConfigureAwait(true);
+    }
+
+    internal static ImageSource? LoadFrozen(string? path, int decodeWidth)
+    {
+        if (string.IsNullOrEmpty(path) || !File.Exists(path))
+            return null;
+
+        try
+        {
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.DecodePixelWidth = decodeWidth;
+            image.UriSource = new Uri(path);
+            image.EndInit();
+            image.Freeze();
+            return image;
+        }
+        catch (Exception ex) when (ex is IOException or NotSupportedException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+}
+
+public sealed class TipFragmentView : INotifyPropertyChanged
+{
+    public string Kind { get; init; } = "text";
+    public string Text { get; init; } = "";
+    public string? Url { get; init; }
+
+    private ImageSource? _image;
+    public ImageSource? Image
+    {
+        get => _image;
+        private set
+        {
+            _image = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Image)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ImageVisibility)));
+        }
+    }
+
+    public Visibility TextVisibility => Kind == "text" ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility LinkVisibility => Kind == "link" ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ImageVisibility => Kind == "image" && Image != null ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility SpoilerVisibility => Kind == "spoiler" ? Visibility.Visible : Visibility.Collapsed;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public static TipFragmentView From(StrategePart part) => new()
+    {
+        Kind = part.Kind,
+        Text = part.Text,
+        Url = part.Url
+    };
+
+    public async Task LoadImageAsync()
+    {
+        if (Kind != "image" || string.IsNullOrEmpty(Url))
+            return;
+
+        var path = await StrategeImageCache.EnsureAsync(Url).ConfigureAwait(true);
+        var image = TipLineView.LoadFrozen(path, 720);
+        if (image != null)
+            Image = image;
     }
 }

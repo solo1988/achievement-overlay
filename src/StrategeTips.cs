@@ -1,5 +1,7 @@
 using System.IO;
 using System.Net;
+using System.Security.Cryptography;
+using System.Text;
 using System.Net.Http;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -7,12 +9,27 @@ using System.Text.RegularExpressions;
 
 namespace AchievementOverlay;
 
+public sealed class StrategePart
+{
+    /// <summary>text, link, image, or spoiler.</summary>
+    public string Kind { get; init; } = "text";
+    public string Text { get; init; } = "";
+    public string? Url { get; init; }
+}
+
 public sealed class StrategeTip
 {
     public string Author { get; init; } = "";
+    public string? AvatarUrl { get; init; }
     public string Date { get; init; } = "";
     public int Hearts { get; init; }
+    public int Level { get; init; } = 1;
+
+    /// <summary>Plain words of the tip. Tags are gone and entities are decoded.</summary>
     public string Text { get; init; } = "";
+
+    public List<StrategePart> Parts { get; init; } = new();
+    public List<StrategeTip> Replies { get; init; } = new();
 }
 
 public sealed class StrategeTrophy
@@ -36,6 +53,13 @@ public sealed class StrategeAchievementTips
 
 public sealed class StrategeGameTips
 {
+    /// <summary>
+    /// v1.0.6 wrote tips without this field. A file whose schema is not <see cref="CurrentSchema"/>
+    /// is discarded so those broken parses are fetched again.
+    /// </summary>
+    public const int CurrentSchema = 2;
+
+    public int Schema { get; set; }
     public string AppId { get; set; } = "";
     public string GameSlug { get; set; } = "";
     public string Platform { get; set; } = "";
@@ -124,7 +148,7 @@ public static class StrategePages
 
     public static IReadOnlyList<StrategeTip> ParseTips(string html)
     {
-        var tips = new List<StrategeTip>();
+        var flat = new List<StrategeTip>();
         var index = 0;
         while (true)
         {
@@ -140,10 +164,34 @@ public static class StrategePages
             index = start + Math.Max(block.Length, 1);
             var tip = ParseTip(block);
             if (tip.Text.Length > 0 || tip.Author.Length > 0)
-                tips.Add(tip);
+                flat.Add(tip);
         }
 
-        return tips;
+        return Nest(flat);
+    }
+
+    /// <summary>
+    /// Replies are sibling boxes with <c>tshlsunqel_level_box_num_2</c> (and deeper), not children
+    /// of the parent box. A higher level hangs under the nearest shallower tip.
+    /// </summary>
+    private static List<StrategeTip> Nest(List<StrategeTip> flat)
+    {
+        var roots = new List<StrategeTip>();
+        var stack = new List<StrategeTip>();
+        foreach (var tip in flat)
+        {
+            while (stack.Count > 0 && stack[^1].Level >= tip.Level)
+                stack.RemoveAt(stack.Count - 1);
+
+            if (stack.Count == 0)
+                roots.Add(tip);
+            else
+                stack[^1].Replies.Add(tip);
+
+            stack.Add(tip);
+        }
+
+        return roots;
     }
 
     /// <summary>The next page of the same trophy, when the site splits the tips.</summary>
@@ -173,31 +221,216 @@ public static class StrategePages
 
     private static StrategeTip ParseTip(string block)
     {
+        // The name lives in tshlsunqel_info. The first /users/ link in the box is the avatar,
+        // and its inner HTML is the <img>, which is what used to be shown as the author.
+        var info = InnerOfClass(block, "tshlsunqel_info") ?? "";
         var author = "";
-        var authorMatch = AuthorLink.Match(block);
+        var authorMatch = AuthorLink.Match(info);
         if (authorMatch.Success)
-            author = WebUtility.HtmlDecode(authorMatch.Groups[1].Value).Trim();
+            author = Plain(authorMatch.Groups[1].Value);
 
         var date = "";
-        var dateMatch = DateText.Match(block);
+        var dateMatch = DateText.Match(info);
         if (dateMatch.Success)
             date = dateMatch.Groups[1].Value;
 
         var hearts = 0;
         var heartsMatch = Hearts.Match(block);
         if (heartsMatch.Success)
+            int.TryParse(heartsMatch.Groups[1].Value, out hearts);
+
+        var level = 1;
+        var levelMatch = Level.Match(block);
+        if (levelMatch.Success)
+            int.TryParse(levelMatch.Groups[1].Value, out level);
+
+        var textHtml = InnerOfClass(block, "tshlsunqel_text") ?? "";
+        var parts = ParseParts(textHtml);
+        var text = PlainFromParts(parts);
+
+        return new StrategeTip
         {
-            var number = Regex.Match(heartsMatch.Groups[1].Value, @"\d+");
-            if (number.Success)
-                int.TryParse(number.Value, out hearts);
+            Author = author,
+            AvatarUrl = AvatarUrl(block),
+            Date = date,
+            Hearts = hearts,
+            Level = level,
+            Text = text,
+            Parts = parts
+        };
+    }
+
+    /// <summary>
+    /// The inner HTML of the first div whose class list contains <paramref name="className"/> as a
+    /// whole token. <c>tshlsunqel_text_box</c> must not count as <c>tshlsunqel_text</c>: that prefix
+    /// match stopped at the header and the tip body was never read.
+    /// </summary>
+    private static string? InnerOfClass(string html, string className)
+    {
+        var index = 0;
+        while (index < html.Length)
+        {
+            var at = html.IndexOf(className, index, StringComparison.Ordinal);
+            if (at < 0)
+                return null;
+
+            var after = at + className.Length;
+            if (after < html.Length && (char.IsLetterOrDigit(html[after]) || html[after] == '_'))
+            {
+                index = after;
+                continue;
+            }
+
+            var start = html.LastIndexOf("<div", at, StringComparison.OrdinalIgnoreCase);
+            if (start < 0 || start < index - 200)
+            {
+                index = after;
+                continue;
+            }
+
+            var block = SliceDiv(html, start);
+            var open = block.IndexOf('>');
+            if (open < 0 || open >= block.Length - 6)
+                return "";
+
+            return block[(open + 1)..^6];
         }
 
-        var text = "";
-        var textMatch = TipText.Match(block);
-        if (textMatch.Success)
-            text = ToPlainText(textMatch.Groups[1].Value);
+        return null;
+    }
 
-        return new StrategeTip { Author = author, Date = date, Hearts = hearts, Text = text };
+    private static List<StrategePart> ParseParts(string html)
+    {
+        var parts = new List<StrategePart>();
+        var text = new StringBuilder();
+        void Flush()
+        {
+            var plain = WebUtility.HtmlDecode(text.ToString()).Replace('\u00A0', ' ');
+            plain = Regex.Replace(plain, @"[ \t]+\n", "\n");
+            plain = Regex.Replace(plain, @"\n{3,}", "\n\n");
+            plain = Regex.Replace(plain, @"[ \t]{2,}", " ");
+            if (plain.Trim().Length > 0)
+                parts.Add(new StrategePart { Kind = "text", Text = plain.Trim() });
+            text.Clear();
+        }
+
+        var i = 0;
+        while (i < html.Length)
+        {
+            if (html[i] != '<')
+            {
+                text.Append(html[i++]);
+                continue;
+            }
+
+            var end = html.IndexOf('>', i);
+            if (end < 0)
+                break;
+
+            var tag = html[i..(end + 1)];
+            var name = TagName(tag);
+            if (name is "br")
+            {
+                text.Append('\n');
+            }
+            else if (name is "img")
+            {
+                Flush();
+                var src = Attr(tag, "src");
+                if (!string.IsNullOrEmpty(src))
+                    parts.Add(new StrategePart { Kind = "image", Url = Absolute(src), Text = "" });
+            }
+            else if (name is "a")
+            {
+                Flush();
+                var close = html.IndexOf("</a>", end, StringComparison.OrdinalIgnoreCase);
+                var inner = close < 0 ? "" : html[(end + 1)..close];
+                var href = Attr(tag, "href");
+                var label = Plain(inner);
+                if (label.Length > 0)
+                    parts.Add(new StrategePart { Kind = "link", Text = label, Url = string.IsNullOrEmpty(href) ? null : Absolute(href) });
+                i = close < 0 ? end + 1 : close + 4;
+                continue;
+            }
+            else if (tag.Contains("spoiler", StringComparison.OrdinalIgnoreCase) && !tag.StartsWith("</", StringComparison.Ordinal))
+            {
+                Flush();
+                var closeName = "</" + name;
+                var close = html.IndexOf(closeName, end, StringComparison.OrdinalIgnoreCase);
+                var inner = close < 0 ? "" : html[(end + 1)..close];
+                var label = Plain(inner);
+                if (label.Length > 0)
+                    parts.Add(new StrategePart { Kind = "spoiler", Text = label });
+                if (close >= 0)
+                {
+                    var closeEnd = html.IndexOf('>', close);
+                    i = closeEnd < 0 ? html.Length : closeEnd + 1;
+                    continue;
+                }
+            }
+
+            i = end + 1;
+        }
+
+        Flush();
+        return parts;
+    }
+
+    private static string PlainFromParts(List<StrategePart> parts)
+    {
+        var lines = new List<string>();
+        foreach (var part in parts)
+        {
+            if (part.Kind is "text" or "link")
+            {
+                if (!string.IsNullOrWhiteSpace(part.Text))
+                    lines.Add(part.Text.Trim());
+            }
+        }
+
+        return string.Join("\n", lines).Trim();
+    }
+
+    private static string Plain(string html)
+    {
+        var stripped = Regex.Replace(html, "<[^>]+>", "");
+        return WebUtility.HtmlDecode(stripped).Replace('\u00A0', ' ').Trim();
+    }
+
+    private static string? AvatarUrl(string block)
+    {
+        var match = Avatar.Match(block);
+        if (!match.Success)
+            return null;
+
+        var src = Attr(match.Value, "src");
+        return string.IsNullOrEmpty(src) ? null : Absolute(src);
+    }
+
+    private static string Absolute(string url)
+    {
+        if (url.StartsWith("//", StringComparison.Ordinal))
+            return "https:" + url;
+        if (url.StartsWith("/", StringComparison.Ordinal))
+            return "https://stratege.ru" + url;
+        return url;
+    }
+
+    private static string TagName(string tag)
+    {
+        var i = tag.StartsWith("</", StringComparison.Ordinal) ? 2 : 1;
+        var end = i;
+        while (end < tag.Length && char.IsLetter(tag[end]))
+            end++;
+        return tag[i..end].ToLowerInvariant();
+    }
+
+    private static string? Attr(string tag, string name)
+    {
+        var match = Regex.Match(tag, name + @"\s*=\s*""([^""]*)""", RegexOptions.IgnoreCase);
+        if (!match.Success)
+            match = Regex.Match(tag, name + @"\s*=\s*'([^']*)'", RegexOptions.IgnoreCase);
+        return match.Success ? WebUtility.HtmlDecode(match.Groups[1].Value) : null;
     }
 
     internal static string ToPlainText(string html)
@@ -277,8 +510,9 @@ public static class StrategePages
     private static readonly Regex TrophyLink = new(@"<a[^>]+href=""[^""]*/trophies/[^/""]+/spisok/(?<slug>[^""?#]+)""[^>]*>(?<title>.*?)</a>", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled);
     private static readonly Regex AuthorLink = new(@"<a[^>]+href=""/users/[^""]+""[^>]*>(.*?)</a>", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled);
     private static readonly Regex DateText = new(@"(\d{2}\.\d{2}\.\d{4}\s+в\s+\d{2}:\d{2})", RegexOptions.Compiled);
-    private static readonly Regex Hearts = new(@"tshlsunqel_header_hearts_box[^>]*>(.*?)</div>", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled);
-    private static readonly Regex TipText = new(@"tshlsunqel_text[^>]*>(.*?)</div>", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled);
+    private static readonly Regex Hearts = new(@"tshlsunqel_header_hearts_box""[^>]*>(\d+)\s*</div>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex Level = new(@"tshlsunqel_level_box_num_(\d+)", RegexOptions.Compiled);
+    private static readonly Regex Avatar = new(@"<img\b[^>]*tshlsunqel_ava_[^>]*>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex Href = new(@"href=""([^""]+)""", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 }
 
@@ -303,7 +537,10 @@ public sealed class StrategeTipCache
         try
         {
             var read = JsonSerializer.Deserialize<StrategeGameTips>(File.ReadAllText(path), JsonOptions);
-            return read ?? new StrategeGameTips { AppId = appId };
+            if (read == null || read.Schema != StrategeGameTips.CurrentSchema)
+                return new StrategeGameTips { AppId = appId };
+
+            return read;
         }
         catch (Exception ex) when (ex is IOException or JsonException)
         {
@@ -315,6 +552,7 @@ public sealed class StrategeTipCache
     public void Save(StrategeGameTips tips)
     {
         Directory.CreateDirectory(_root);
+        tips.Schema = StrategeGameTips.CurrentSchema;
         var path = PathFor(tips.AppId);
         var temporary = path + ".tmp";
         File.WriteAllText(temporary, JsonSerializer.Serialize(tips, JsonOptions));
@@ -559,5 +797,79 @@ public sealed class StrategeTipService : IDisposable
     {
         _http.Dispose();
         _gate.Dispose();
+    }
+}
+
+/// <summary>
+/// Avatars and pictures inside a tip, saved under <c>tips/avatars/</c>. A failed download leaves no file.
+/// </summary>
+public static class StrategeImageCache
+{
+    private static readonly HttpClient Http = Create();
+    private static readonly SemaphoreSlim Gate = new(4);
+
+    public static string DirectoryPath { get; set; } = Path.Combine(StrategeTipCache.DefaultRoot, "avatars");
+
+    public static async Task<string?> EnsureAsync(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+            return null;
+
+        var path = PathFor(url);
+        if (File.Exists(path) && new FileInfo(path).Length > 0)
+            return path;
+
+        var held = false;
+        try
+        {
+            await Gate.WaitAsync().ConfigureAwait(false);
+            held = true;
+            if (File.Exists(path) && new FileInfo(path).Length > 0)
+                return path;
+
+            var bytes = await Http.GetByteArrayAsync(url).ConfigureAwait(false);
+            if (bytes.Length == 0)
+                return null;
+
+            Directory.CreateDirectory(DirectoryPath);
+            var temporary = path + ".tmp";
+            await File.WriteAllBytesAsync(temporary, bytes).ConfigureAwait(false);
+            File.Move(temporary, path, overwrite: true);
+            return path;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException or UnauthorizedAccessException)
+        {
+            Logger.Warn($"Could not cache tip image '{url}': {ex.Message}");
+            return null;
+        }
+        finally
+        {
+            if (held)
+                Gate.Release();
+        }
+    }
+
+    private static string PathFor(string url)
+    {
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(url))).ToLowerInvariant();
+        var ext = ".img";
+        if (Uri.TryCreate(url, UriKind.Absolute, out var uri))
+        {
+            var fromPath = Path.GetExtension(uri.AbsolutePath);
+            if (fromPath.Length is > 1 and <= 5)
+                ext = fromPath.ToLowerInvariant();
+        }
+
+        return Path.Combine(DirectoryPath, hash + ext);
+    }
+
+    private static HttpClient Create()
+    {
+        var client = new HttpClient(new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All })
+        {
+            Timeout = TimeSpan.FromSeconds(20)
+        };
+        client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", StrategePages.UserAgent);
+        return client;
     }
 }
