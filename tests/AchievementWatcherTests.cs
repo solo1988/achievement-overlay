@@ -342,11 +342,13 @@ public class AchievementWatcherTests : IDisposable
     }
 
     [Fact]
-    public void Start_NonExistentPath_Throws()
+    public void Start_MissingPath_DoesNotThrow()
     {
+        // The saves root is created by the emulator on first run. Start watches the parent
+        // instead of failing, and attaches to the root when that directory appears.
         var nonExistent = Path.Combine(_tempDir, "new_saves_dir");
         var watcher = new AchievementWatcher(new[] { nonExistent });
-        Assert.Throws<ArgumentException>(() => watcher.Start());
+        watcher.Start();
         watcher.Dispose();
     }
 
@@ -360,9 +362,11 @@ public class AchievementWatcherTests : IDisposable
         using var watcher = CreateWatcher();
         watcher.Start();
 
-        // Write achievements file — the watcher should pick it up
+        // Write achievements file — the watcher should pick it up. The time has to be fresh:
+        // an old earned_time in a file that appears after Start is an imported save.
         var filePath = Path.Combine(appDir, "achievements.json");
-        var json = """{"ACH01": {"earned": true, "earned_time": 1700000000}}""";
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var json = "{\"ACH01\": {\"earned\": true, \"earned_time\": " + now + "}}";
         WriteFile(filePath, json);
 
         // Wait for debounce + processing
@@ -388,9 +392,10 @@ public class AchievementWatcherTests : IDisposable
         using var watcher = CreateWatcher();
         watcher.Start();
 
-        WriteFile(filePath, """{"ACH01": {"earned": true, "earned_time": 1700000000}}""");
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        WriteFile(filePath, "{\"ACH01\": {\"earned\": true, \"earned_time\": " + now + "}}");
         await Task.Delay(5);
-        WriteFile(filePath, """{"ACH01": {"earned": true, "earned_time": 1700000000}, "ACH02": {"earned": true, "earned_time": 1700000001}}""");
+        WriteFile(filePath, "{\"ACH01\": {\"earned\": true, \"earned_time\": " + now + "}, \"ACH02\": {\"earned\": true, \"earned_time\": " + (now + 1) + "}}");
 
         // Wait for debounce + processing
         await Task.Delay(500);
