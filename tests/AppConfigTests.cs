@@ -585,6 +585,8 @@ public class AppConfigTests : IDisposable
         Assert.Equal(AppDefaults.RemoteSyncEndpoint, settings.RemoteSyncEndpoint);
         Assert.Equal(0, settings.RemoteSyncUserId);
         Assert.Equal(AppDefaults.RemoteSyncOffsetHours, settings.RemoteSyncTimeOffsetHours);
+        Assert.True(settings.ScreenshotOnUnlock);
+        Assert.Equal("", settings.ScreenshotFolder);
     }
 
     [Fact]
@@ -598,7 +600,9 @@ public class AppConfigTests : IDisposable
               "recentAchievementsCount": 5,
               "gameAchievementsShortcut": "",
               "remoteSyncTimeOffsetHours": 0,
-              "remoteSyncEndpoint": "https://example.test/hook"
+              "remoteSyncEndpoint": "https://example.test/hook",
+              "screenshotOnUnlock": false,
+              "screenshotFolder": "D:\\Shots"
             }
             """);
 
@@ -607,6 +611,8 @@ public class AppConfigTests : IDisposable
         Assert.Equal("", settings.GameAchievementsShortcut);
         Assert.Equal(0, settings.RemoteSyncTimeOffsetHours);
         Assert.Equal("https://example.test/hook", settings.RemoteSyncEndpoint);
+        Assert.False(settings.ScreenshotOnUnlock);
+        Assert.Equal("D:\\Shots", settings.ScreenshotFolder);
         Assert.Equal(AppDefaults.AllGamesShortcut, settings.AllGamesShortcut);
     }
 }

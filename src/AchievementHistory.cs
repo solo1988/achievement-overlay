@@ -19,11 +19,13 @@ public sealed class AchievementHistory
 {
     private readonly AppConfig _config;
     private readonly GameCache _gameCache;
+    private readonly AchievementSchemaCache? _cache;
 
-    public AchievementHistory(AppConfig config, GameCache gameCache)
+    public AchievementHistory(AppConfig config, GameCache gameCache, AchievementSchemaCache? cache = null)
     {
         _config = config;
         _gameCache = gameCache;
+        _cache = cache;
     }
 
     /// <summary>
@@ -62,9 +64,10 @@ public sealed class AchievementHistory
                     }
                 }
 
-                // A game qualifies by being configured, or by describing itself in its unlock file.
+                // A game qualifies by being configured, by describing itself in its unlock file, or by
+                // still having a cached schema after its folder was deleted.
                 var selfDescribing = states != null && AchievementMetadata.IsSelfDescribing(states);
-                if (gameInfo == null && !selfDescribing)
+                if (gameInfo == null && !selfDescribing && _cache?.TryLoad(appId) == null)
                     continue;
 
                 var gameName = gameInfo?.GameName ?? appId;
@@ -88,8 +91,8 @@ public sealed class AchievementHistory
                     continue;
 
                 // Load the schema once per game rather than once per earned achievement.
-                var definitions = gameInfo != null ? GameCache.LoadDefinitions(gameInfo) : null;
-                var metadataDir = gameInfo != null ? Path.GetDirectoryName(gameInfo.MetadataPath)! : "";
+                // A game whose folder is gone still resolves from the cache.
+                var (definitions, metadataDir) = AchievementSchemas.For(appId, gameInfo, _cache);
 
                 foreach (var (achName, state) in states)
                 {

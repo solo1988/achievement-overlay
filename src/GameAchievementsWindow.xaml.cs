@@ -15,6 +15,7 @@ public partial class GameAchievementsWindow : Window
 
     private GlobalHotkey? _esc;
     private bool _closing;
+    private GameAchievementList? _game;
 
     public GameAchievementsWindow(GameAchievementList? game, RunningGameHow how, string shortcut)
     {
@@ -36,15 +37,11 @@ public partial class GameAchievementsWindow : Window
         }
         else
         {
+            _game = game;
             Title = $"Достижения — {game.GameName}";
             TitleText.Text = game.GameName;
             SummaryText.Text = game.Summary;
-            var views = game.Achievements.Select(AchievementRowView.From).ToList();
-            Rows.ItemsSource = views;
-            if (views.Count == 0)
-                EmptyText.Text = "В схеме и в файле открытий нет достижений.";
-            else
-                EmptyText.Visibility = Visibility.Collapsed;
+            BindRows(game);
         }
 
         Loaded += (_, _) => RegisterEsc();
@@ -63,6 +60,23 @@ public partial class GameAchievementsWindow : Window
 
         Title = $"Достижения — {name.Trim()}";
         TitleText.Text = name.Trim();
+        if (_game != null)
+        {
+            _game = _game.WithName(name);
+            BindRows(_game);
+        }
+    }
+
+    private void BindRows(GameAchievementList game)
+    {
+        var views = game.Achievements
+            .Select(row => AchievementRowView.From(row, game.GameName, game.AppId))
+            .ToList();
+        Rows.ItemsSource = views;
+        if (views.Count == 0)
+            EmptyText.Text = "В схеме и в файле открытий нет достижений.";
+        else
+            EmptyText.Visibility = Visibility.Collapsed;
     }
 
     /// <summary>Centres the window on the work area the foreground window is on.</summary>

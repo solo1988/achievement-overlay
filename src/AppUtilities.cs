@@ -135,6 +135,26 @@ public static class AppUtilities
     /// Gets the work area of the monitor containing the foreground window.
     /// Converts physical pixels to WPF DIPs using the primary monitor's DPI scale.
     /// </summary>
+    /// <summary>
+    /// The physical bounds of the monitor the foreground window is on. A screenshot wants pixels,
+    /// and the whole monitor, so the popup sitting on that screen is inside the picture.
+    /// </summary>
+    public static System.Drawing.Rectangle ForegroundMonitorBounds()
+    {
+        try
+        {
+            var hwnd = GetForegroundWindow();
+            if (hwnd != IntPtr.Zero)
+                return Screen.FromHandle(hwnd).Bounds;
+        }
+        catch
+        {
+            // Fall through to the primary monitor.
+        }
+
+        return Screen.PrimaryScreen?.Bounds ?? new System.Drawing.Rectangle(0, 0, 800, 600);
+    }
+
     public static Rect GetForegroundWindowRect()
     {
         try

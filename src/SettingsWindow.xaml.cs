@@ -203,6 +203,8 @@ public partial class SettingsWindow : Window
         SoundPathBox.Text = _current.SoundPath;
         ShowProgressToggle.IsChecked = _current.ShowProgressNotifications;
         GameOverlaySettingsToggle.IsChecked = _current.UseGameOverlaySettings;
+        ScreenshotToggle.IsChecked = _current.ScreenshotOnUnlock;
+        ScreenshotFolderBox.Text = _current.ScreenshotFolder ?? "";
 
         SteamKeyMasked.Password = _current.SteamWebApiKey ?? "";
         SteamKeyPlain.Text = _current.SteamWebApiKey ?? "";
@@ -228,6 +230,8 @@ public partial class SettingsWindow : Window
         DisplayDuration = (int)DurationSlider.Value,
         ShowProgressNotifications = ShowProgressToggle.IsChecked == true,
         UseGameOverlaySettings = GameOverlaySettingsToggle.IsChecked == true,
+        ScreenshotOnUnlock = ScreenshotToggle.IsChecked == true,
+        ScreenshotFolder = ScreenshotFolderBox.Text.Trim(),
         RecentAchievementsShortcut = ShortcutBox.Text.Trim(),
         RecentAchievementsCount = ParseCount(),
         GameAchievementsShortcut = GameShortcutBox.Text.Trim(),
@@ -482,6 +486,17 @@ public partial class SettingsWindow : Window
         var custom = CustomSoundRadio.IsChecked == true;
         SoundPathBox.IsEnabled = soundOn && custom;
         SoundBrowseButton.IsEnabled = soundOn && custom;
+    }
+
+    private void OnBrowseScreenshotFolder(object sender, RoutedEventArgs e)
+    {
+        var current = ScreenshotFolderBox.Text.Trim();
+        var start = current.Length == 0 ? null : AppConfig.ExpandEnvironmentVariables(current);
+        var picked = DialogControls.PickFolder(null, Directory.Exists(start) ? start : null);
+        if (picked == null)
+            return;
+
+        ScreenshotFolderBox.Text = AppConfig.CollapseEnvironmentVariables(picked);
     }
 
     private void OnBrowseSound(object sender, RoutedEventArgs e)

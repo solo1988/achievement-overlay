@@ -35,6 +35,8 @@ internal static class SettingsDiff
         AddIfChanged(changed, nameof(SettingsData.RemoteSyncEndpoint), current.RemoteSyncEndpoint, edited.RemoteSyncEndpoint);
         AddIfChanged(changed, nameof(SettingsData.RemoteSyncUserId), current.RemoteSyncUserId, edited.RemoteSyncUserId);
         AddIfChanged(changed, nameof(SettingsData.RemoteSyncTimeOffsetHours), current.RemoteSyncTimeOffsetHours, edited.RemoteSyncTimeOffsetHours);
+        AddIfChanged(changed, nameof(SettingsData.ScreenshotOnUnlock), current.ScreenshotOnUnlock, edited.ScreenshotOnUnlock);
+        AddIfChanged(changed, nameof(SettingsData.ScreenshotFolder), current.ScreenshotFolder ?? "", edited.ScreenshotFolder ?? "");
         // A key absent from config and a key the user cleared are the same state, so compare both as "".
         AddIfChanged(changed, nameof(SettingsData.SteamWebApiKey), current.SteamWebApiKey ?? "", edited.SteamWebApiKey ?? "");
         AddIfChanged(changed, nameof(SettingsData.FirecrawlApiKey), current.FirecrawlApiKey ?? "", edited.FirecrawlApiKey ?? "");

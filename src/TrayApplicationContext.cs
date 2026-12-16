@@ -88,7 +88,15 @@ public sealed class TrayApplicationContext : ApplicationContext
             Logger.Info($"  {game.GameName}, appid={game.AppId}, path='{game.MetadataPath}'");
 
         _soundPlayer = new UnlockSoundPlayer();
-        _notificationQueue = new NotificationQueue(_gameCache, _config, _soundPlayer, overlayReader: new GbeOverlaySettingsReader());
+        _notificationQueue = new NotificationQueue(
+            _gameCache,
+            _config,
+            _soundPlayer,
+            overlayReader: new GbeOverlaySettingsReader(),
+            schemas: AchievementSchemaCache.Default,
+            gameTitle: appId => _gameNames.Resolve(appId, _gameCache.LookupCached(appId)?.GameName ?? appId),
+            captureUnlockScreenshots: true);
+        RememberSchemas();
 
         var validSavesPaths = ValidGseSavesPaths();
         if (validSavesPaths.Length == 0)
@@ -119,7 +127,7 @@ public sealed class TrayApplicationContext : ApplicationContext
 
         NotifyTrackingConfiguredForExistingFolders();
 
-        _achievementHistory = new AchievementHistory(_config, _gameCache);
+        _achievementHistory = new AchievementHistory(_config, _gameCache, AchievementSchemaCache.Default);
         _recentDisplay = new RecentAchievementsDisplay(_achievementHistory, _config, _soundPlayer);
         _startWithWindowsEnabled = GetStartWithWindows();
 
@@ -224,6 +232,16 @@ public sealed class TrayApplicationContext : ApplicationContext
         }
 
         return languages;
+    }
+
+    /// <summary>
+    /// Copies each installed game's schema into the cache beside the exe. Doing it at every scan
+    /// means a folder deleted later still has names, descriptions and both icons.
+    /// </summary>
+    private void RememberSchemas()
+    {
+        foreach (var game in _gameCache.GetAll())
+            AchievementSchemas.For(game.AppId, game, AchievementSchemaCache.Default);
     }
 
     /// <summary>The configured GSE Saves paths that actually exist, warning about the ones that don't.</summary>
@@ -416,6 +434,7 @@ public sealed class TrayApplicationContext : ApplicationContext
         }
 
         _gameCache.ScanAll();
+        RememberSchemas();
         _watcher.ReseedAll();
         Logger.Info($"Game cache now has {_gameCache.GetAll().Count} game(s) after Add game.");
 
@@ -551,6 +570,7 @@ public sealed class TrayApplicationContext : ApplicationContext
         if (gamesPathsChanged)
         {
             _gameCache.ScanAll();
+            RememberSchemas();
             Logger.Info($"Game cache now has {_gameCache.GetAll().Count} game(s) after the games paths changed.");
         }
 
@@ -640,7 +660,8 @@ public sealed class TrayApplicationContext : ApplicationContext
             GameAchievementList? list = null;
             if (choice.AppId != null)
             {
-                list = AchievementLibrary.LoadOne(choice.AppId, _gameCache.GetAll(), _config.GseSavesPaths, _config.Language);
+                list = AchievementLibrary.LoadOne(
+                    choice.AppId, _gameCache.GetAll(), _config.GseSavesPaths, _config.Language, AchievementSchemaCache.Default);
                 if (list != null)
                     list = list.WithName(_gameNames.Resolve(list.AppId, list.GameName));
             }
@@ -700,7 +721,7 @@ public sealed class TrayApplicationContext : ApplicationContext
         try
         {
             var games = SteamStoreNames.Apply(
-                AchievementLibrary.Load(_gameCache.GetAll(), _config.GseSavesPaths, _config.Language),
+                AchievementLibrary.Load(_gameCache.GetAll(), _config.GseSavesPaths, _config.Language, AchievementSchemaCache.Default),
                 _gameNames.Snapshot());
             Logger.Info($"All games: {games.Count} game(s)");
             var window = new AllGamesWindow(games, _config.AllGamesShortcut);

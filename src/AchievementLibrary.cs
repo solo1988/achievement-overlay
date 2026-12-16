@@ -11,7 +11,8 @@ namespace AchievementOverlay;
 public static class AchievementLibrary
 {
     public static IReadOnlyList<GameAchievementList> Load(
-        IEnumerable<GameInfo> games, IEnumerable<string> gseSavesPaths, string language)
+        IEnumerable<GameInfo> games, IEnumerable<string> gseSavesPaths, string language,
+        AchievementSchemaCache? cache = null)
     {
         var statesByApp = ReadAllStates(gseSavesPaths);
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -23,8 +24,7 @@ public static class AchievementLibrary
                 continue;
 
             statesByApp.TryGetValue(game.AppId, out var states);
-            var definitions = GameCache.LoadDefinitions(game);
-            var dir = Path.GetDirectoryName(game.MetadataPath) ?? "";
+            var (definitions, dir) = AchievementSchemas.For(game.AppId, game, cache);
             lists.Add(AchievementCatalog.Build(game.AppId, game.GameName, definitions, states, dir, language));
         }
 
@@ -33,7 +33,9 @@ public static class AchievementLibrary
             if (!seen.Add(appId) || states.Count == 0)
                 continue;
 
-            lists.Add(AchievementCatalog.Build(appId, appId, null, states, "", language));
+            // No steam_settings left. The cache is the schema, when this game was read before.
+            var (definitions, dir) = AchievementSchemas.For(appId, null, cache);
+            lists.Add(AchievementCatalog.Build(appId, appId, definitions, states, dir, language));
         }
 
         return AchievementCatalog.SortGames(lists);
@@ -45,15 +47,15 @@ public static class AchievementLibrary
     /// achievements rather than looking like the hotkey did nothing.
     /// </summary>
     public static GameAchievementList? LoadOne(
-        string appId, IEnumerable<GameInfo> games, IEnumerable<string> gseSavesPaths, string language)
+        string appId, IEnumerable<GameInfo> games, IEnumerable<string> gseSavesPaths, string language,
+        AchievementSchemaCache? cache = null)
     {
         var game = games.FirstOrDefault(candidate => string.Equals(candidate.AppId, appId, StringComparison.Ordinal));
         var states = ReadStates(gseSavesPaths, appId);
-        if (game == null && states == null)
+        var (definitions, dir) = AchievementSchemas.For(appId, game, cache);
+        if (game == null && states == null && definitions == null)
             return null;
 
-        var definitions = game != null ? GameCache.LoadDefinitions(game) : null;
-        var dir = game != null ? Path.GetDirectoryName(game.MetadataPath) ?? "" : "";
         return AchievementCatalog.Build(appId, game?.GameName ?? appId, definitions, states, dir, language);
     }
 
