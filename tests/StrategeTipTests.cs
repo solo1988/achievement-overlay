@@ -141,6 +141,28 @@ public class StrategePageTests
     }
 
     [Fact]
+    public void ParseTrophyList_ReadsTheSplitFictionMapWhenSpisokLinksAreAbsent()
+    {
+        var html = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", "stratege-split-fiction-trophies.html"));
+
+        var list = StrategePages.ParseTrophyList(html, "ps5", "split_fiction");
+
+        Assert.Equal(21, list.Count);
+        var bookworms = Assert.Single(list, trophy => trophy.Slug == "bookworms");
+        Assert.Equal("https://stratege.ru/ps5/trophies/split_fiction/ves_mir/bookworms", bookworms.Url);
+        Assert.Contains(list, trophy => trophy.Slug == "are_we_the_baddies_vopros");
+
+        var index = StrategePages.Index(list);
+        Assert.True(StrategePages.TryFind(index, "Bookworms", out var found));
+        Assert.Equal(bookworms.Url, found!.Url);
+        Assert.True(StrategePages.TryFind(index, "Are We the Baddies?", out var question));
+        Assert.Equal("are_we_the_baddies_vopros", question!.Slug);
+
+        var pages = StrategePages.ListPages(html, "ps5", "split_fiction");
+        Assert.Contains("https://stratege.ru/ps5/games/split_fiction/trophies/kitai", pages);
+    }
+
+    [Fact]
     public void IsGamePage_RejectsTheGenericCatalog()
     {
         var html = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", "stratege-generic-page.html"));
