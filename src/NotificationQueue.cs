@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
+using System.Drawing;
 using System.IO;
+using System.Windows.Interop;
 using System.Windows.Threading;
 using AchievementOverlay.GbeOverlay;
 
@@ -39,7 +41,6 @@ public sealed class NotificationQueue : IDisposable
     private readonly UnlockSoundPlayer? _soundPlayer;
     private readonly GbeOverlaySettingsReader? _overlayReader;
     private readonly AchievementSchemaCache? _schemas;
-    private readonly Func<string, string>? _gameTitle;
     private readonly bool _captureUnlockScreenshots;
     private readonly Dispatcher _dispatcher;
 
@@ -72,7 +73,6 @@ public sealed class NotificationQueue : IDisposable
         Dispatcher? dispatcher = null,
         GbeOverlaySettingsReader? overlayReader = null,
         AchievementSchemaCache? schemas = null,
-        Func<string, string>? gameTitle = null,
         bool captureUnlockScreenshots = false)
     {
         _gameCache = gameCache;
@@ -81,7 +81,6 @@ public sealed class NotificationQueue : IDisposable
         _dispatcher = dispatcher ?? Dispatcher.CurrentDispatcher;
         _overlayReader = overlayReader;
         _schemas = schemas;
-        _gameTitle = gameTitle;
         _captureUnlockScreenshots = captureUnlockScreenshots;
     }
 
@@ -241,7 +240,7 @@ public sealed class NotificationQueue : IDisposable
                 gameWindowRect,
                 item.Progress,
                 item.MaxProgress);
-            ScheduleScreenshot(item);
+            ScheduleScreenshot(item, window);
         }
         catch (Exception ex)
         {
@@ -266,31 +265,41 @@ public sealed class NotificationQueue : IDisposable
         return NotificationAppearance.Resolve(settings, _overlayReader.Read(game?.SettingsDirs));
     }
 
-    private void ScheduleScreenshot(NotificationItem item)
+    private void ScheduleScreenshot(NotificationItem item, NotificationWindow window)
     {
         if (!_captureUnlockScreenshots || !item.SaveScreenshot || item.IsProgress || !_config.ScreenshotOnUnlock)
             return;
 
-        // Taken now, while the game is still the foreground window, and used a moment later so the
-        // capture is of that monitor after the popup has finished sliding in.
-        var bounds = AppUtilities.ForegroundMonitorBounds();
-        var title = _gameTitle?.Invoke(item.AppId)
-            ?? _gameCache.LookupCached(item.AppId)?.GameName
-            ?? item.AppId;
-        var path = UnlockScreenshot.FilePath(_config.ScreenshotDirectory, title, item.AchievementName, DateTime.Now);
+        // The folder is the appid. The file name is the text on the popup, which is already resolved.
+        var path = UnlockScreenshot.FilePath(_config.ScreenshotDirectory, item.AppId, item.AchievementName, DateTime.Now);
         var timer = new DispatcherTimer { Interval = UnlockScreenshot.DelayAfterPopup };
         timer.Tick += (_, _) =>
         {
             timer.Stop();
+            var hwnd = IntPtr.Zero;
+            Rectangle bounds;
             try
             {
-                UnlockScreenshot.Save(path, bounds);
-                Logger.Info($"Saved unlock screenshot: '{path}'");
+                // The popup's own monitor, then the foreground window's, then the primary. A test
+                // that flips earned with no game running still has the popup, and that is the screen.
+                hwnd = new WindowInteropHelper(window).Handle;
+                var monitor = AppUtilities.MonitorOf(hwnd) ?? AppUtilities.TryForegroundMonitorBounds();
+                bounds = UnlockScreenshot.CaptureBounds(monitor, AppUtilities.PrimaryMonitorBounds());
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException
-                or System.ComponentModel.Win32Exception or System.Runtime.InteropServices.ExternalException)
+            catch (Exception ex)
             {
-                Logger.Warn($"Could not save unlock screenshot: {ex.Message}");
+                Logger.Warn($"Could not choose a monitor for the unlock screenshot: {ex.GetType().Name}: {ex.Message}");
+                bounds = AppUtilities.PrimaryMonitorBounds();
+            }
+
+            try
+            {
+                var saved = UnlockScreenshot.Save(path, bounds, hwnd);
+                Logger.Info($"Saved unlock screenshot: '{saved}' ({bounds.Width}x{bounds.Height} at {bounds.Left},{bounds.Top})");
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn($"Could not save unlock screenshot '{path}': {ex.GetType().Name}: {ex.Message}");
             }
         };
         timer.Start();

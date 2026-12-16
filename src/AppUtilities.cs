@@ -136,23 +136,55 @@ public static class AppUtilities
     /// Converts physical pixels to WPF DIPs using the primary monitor's DPI scale.
     /// </summary>
     /// <summary>
-    /// The physical bounds of the monitor the foreground window is on. A screenshot wants pixels,
-    /// and the whole monitor, so the popup sitting on that screen is inside the picture.
+    /// The physical bounds of the monitor <paramref name="hwnd"/> is on, or null when that window
+    /// does not name a monitor. A screenshot with no game window uses this for the popup, then the
+    /// primary monitor.
     /// </summary>
-    public static System.Drawing.Rectangle ForegroundMonitorBounds()
+    public static System.Drawing.Rectangle? MonitorOf(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero)
+            return null;
+
+        try
+        {
+            var bounds = Screen.FromHandle(hwnd).Bounds;
+            return bounds.Width > 0 && bounds.Height > 0 ? bounds : null;
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn($"Could not read the monitor for a window: {ex.GetType().Name}: {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>The foreground window's monitor, or null when there is no foreground window.</summary>
+    public static System.Drawing.Rectangle? TryForegroundMonitorBounds()
     {
         try
         {
-            var hwnd = GetForegroundWindow();
-            if (hwnd != IntPtr.Zero)
-                return Screen.FromHandle(hwnd).Bounds;
+            return MonitorOf(GetForegroundWindow());
         }
-        catch
+        catch (Exception ex)
         {
-            // Fall through to the primary monitor.
+            Logger.Warn($"Could not read the foreground monitor: {ex.GetType().Name}: {ex.Message}");
+            return null;
+        }
+    }
+
+    public static System.Drawing.Rectangle PrimaryMonitorBounds()
+    {
+        try
+        {
+            var bounds = Screen.PrimaryScreen?.Bounds ?? System.Drawing.Rectangle.Empty;
+            if (bounds.Width > 0 && bounds.Height > 0)
+                return bounds;
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn($"Could not read the primary monitor: {ex.GetType().Name}: {ex.Message}");
         }
 
-        return Screen.PrimaryScreen?.Bounds ?? new System.Drawing.Rectangle(0, 0, 800, 600);
+        return new System.Drawing.Rectangle(0, 0, 800, 600);
     }
 
     public static Rect GetForegroundWindowRect()

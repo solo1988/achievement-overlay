@@ -17,6 +17,7 @@ public sealed class AchievementRow
 {
     public required string ApiName { get; init; }
     public required string DisplayName { get; init; }
+    public string EnglishName { get; init; } = "";
     public required string Description { get; init; }
     public string? IconPath { get; init; }
     public string? IconGrayPath { get; init; }
@@ -226,6 +227,7 @@ public static class AchievementCatalog
         {
             ApiName = apiName,
             DisplayName = resolved?.DisplayName ?? apiName,
+            EnglishName = string.IsNullOrWhiteSpace(resolved?.EnglishName) ? apiName : resolved.EnglishName,
             Description = resolved?.Description ?? "",
             IconPath = resolved?.IconPath,
             IconGrayPath = resolved?.IconGrayPath,

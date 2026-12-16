@@ -14,12 +14,9 @@ public static class AchievementLinks
         return "https://www.youtube.com/results?search_query=" + Uri.EscapeDataString(query);
     }
 
-    public static string SteamGuides(string appId, string achievementDisplayName)
-    {
-        var id = Uri.EscapeDataString(appId ?? "");
-        return $"https://steamcommunity.com/app/{id}/guides/?searchText="
-            + Uri.EscapeDataString(achievementDisplayName ?? "");
-    }
+    /// <summary>The game's guide list, with no achievement search. One button per game, not per row.</summary>
+    public static string SteamGuides(string appId)
+        => $"https://steamcommunity.com/app/{Uri.EscapeDataString(appId ?? "")}/guides/";
 
     public static void Open(string? url)
     {

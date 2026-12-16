@@ -65,7 +65,9 @@ public class AchievementSchemaCacheTests : IDisposable
         var won = list.Achievements.Single(row => row.ApiName == "WIN");
         var locked = list.Achievements.Single(row => row.ApiName == "LOCK");
         Assert.Equal("Победитель", won.DisplayName);
+        Assert.Equal("Winner", won.EnglishName);
         Assert.Equal("Выиграть раунд", won.Description);
+        Assert.Contains("\"englishName\": \"Winner\"", File.ReadAllText(Path.Combine(cache.DirectoryFor("220"), "achievements.json")));
         Assert.True(won.Earned);
         Assert.False(locked.Earned);
         Assert.Equal("Locked", locked.DisplayName);
@@ -128,12 +130,42 @@ public class AchievementLinksTests
     }
 
     [Fact]
-    public void SteamGuides_EncodesTheDisplayNameAndKeepsTheAppId()
+    public void SteamGuides_IsTheGamePageWithoutASearch()
     {
-        var url = AchievementLinks.SteamGuides("220", "Город 17");
+        Assert.Equal("https://steamcommunity.com/app/220/guides/", AchievementLinks.SteamGuides("220"));
+    }
+}
 
-        Assert.StartsWith("https://steamcommunity.com/app/220/guides/?searchText=", url);
-        Assert.EndsWith(Uri.EscapeDataString("Город 17"), url);
+public class EnglishAchievementNameTests
+{
+    [Fact]
+    public void EnglishDisplayName_UsesEnglishNotTheOtherLanguages()
+    {
+        var definition = AchievementMetadata.ParseDefinitions("""
+            [{"name": "WIN", "displayName": {"russian": "Победитель", "english": "Winner"}}]
+            """)[0];
+
+        Assert.Equal("Winner", AchievementMetadata.EnglishDisplayName(definition, "WIN"));
+    }
+
+    [Fact]
+    public void EnglishDisplayName_WithoutEnglish_UsesTheApiName()
+    {
+        var definition = AchievementMetadata.ParseDefinitions("""
+            [{"name": "WIN", "displayName": {"russian": "Победитель"}}]
+            """)[0];
+
+        Assert.Equal("WIN", AchievementMetadata.EnglishDisplayName(definition, "WIN"));
+    }
+
+    [Fact]
+    public void EnglishDisplayName_PlainString_IsKept()
+    {
+        var definition = AchievementMetadata.ParseDefinitions("""
+            [{"name": "WIN", "displayName": "Winner"}]
+            """)[0];
+
+        Assert.Equal("Winner", AchievementMetadata.EnglishDisplayName(definition, "WIN"));
     }
 }
 
@@ -150,13 +182,24 @@ public class UnlockScreenshotTests
     }
 
     [Fact]
-    public void FilePath_UsesTheLocalStampAndDropsIllegalCharacters()
+    public void FilePath_UsesTheAppIdAndDropsIllegalCharacters()
     {
         var when = new DateTime(2026, 3, 4, 15, 6, 7);
-        var path = UnlockScreenshot.FilePath("Shots", "Half/Life", "City/17", when);
+        var path = UnlockScreenshot.FilePath("Shots", "220", "City/17", when);
 
-        Assert.Equal("Half_Life", Path.GetFileName(Path.GetDirectoryName(path)));
+        Assert.Equal("220", Path.GetFileName(Path.GetDirectoryName(path)));
         Assert.Equal("2026-03-04_15-06-07_City_17.png", Path.GetFileName(path));
+    }
+
+    [Fact]
+    public void CaptureBounds_UsesThePrimaryMonitorWhenNoWindowIsForeground()
+    {
+        var primary = new Rectangle(0, 0, 1920, 1080);
+        var popupMonitor = new Rectangle(1920, 0, 1280, 1024);
+
+        Assert.Equal(primary, UnlockScreenshot.CaptureBounds(null, primary));
+        Assert.Equal(primary, UnlockScreenshot.CaptureBounds(Rectangle.Empty, primary));
+        Assert.Equal(popupMonitor, UnlockScreenshot.CaptureBounds(popupMonitor, primary));
     }
 
     [Fact]

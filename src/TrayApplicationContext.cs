@@ -94,7 +94,6 @@ public sealed class TrayApplicationContext : ApplicationContext
             _soundPlayer,
             overlayReader: new GbeOverlaySettingsReader(),
             schemas: AchievementSchemaCache.Default,
-            gameTitle: appId => _gameNames.Resolve(appId, _gameCache.LookupCached(appId)?.GameName ?? appId),
             captureUnlockScreenshots: true);
         RememberSchemas();
 

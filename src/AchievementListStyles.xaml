@@ -37,9 +37,6 @@
                     <Button Width="28" Height="28" MinWidth="28" Padding="0" FontSize="12" Cursor="Hand"
                             ToolTip="Найти на YouTube" AutomationProperties.Name="Найти на YouTube"
                             local:ExternalLink.Url="{Binding YouTubeUrl}" Content="▶" />
-                    <Button Width="28" Height="28" MinWidth="28" Padding="0" Margin="4,0,0,0" FontSize="14"
-                            Cursor="Hand" ToolTip="Руководства Steam" AutomationProperties.Name="Руководства Steam"
-                            local:ExternalLink.Url="{Binding GuidesUrl}" Content="☰" />
                 </StackPanel>
             </Grid>
         </Border>

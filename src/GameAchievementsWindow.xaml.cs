@@ -41,6 +41,7 @@ public partial class GameAchievementsWindow : Window
             Title = $"Достижения — {game.GameName}";
             TitleText.Text = game.GameName;
             SummaryText.Text = game.Summary;
+            GuidesButton.Visibility = Visibility.Visible;
             BindRows(game);
         }
 
@@ -113,6 +114,12 @@ public partial class GameAchievementsWindow : Window
             Logger.Info($"Could not register Esc to close the current-game list: {ex.Message}");
             _esc = null;
         }
+    }
+
+    private void OnGuidesClick(object sender, RoutedEventArgs e)
+    {
+        if (_game != null)
+            AchievementLinks.Open(AchievementLinks.SteamGuides(_game.AppId));
     }
 
     private void OnCloseClick(object sender, RoutedEventArgs e) => RequestClose();
