@@ -25,10 +25,12 @@
         <Border Grid.Row="0" Padding="22,16,22,8">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
-                    <Button x:Name="GuidesButton" Content="Руководства Steam" Padding="10,4" Margin="16,0,8,0"
+                    <TextBlock x:Name="TipsLabel" FontSize="12" Opacity="0.75" VerticalAlignment="Center"
+                               Margin="16,0,8,0" Visibility="Collapsed" />
+                    <Button x:Name="TipsButton" Content="Собрать подсказки" Padding="10,4" Margin="0,0,8,0"
+                            Visibility="Collapsed" Click="OnCollectTipsClick" />
+                    <Button x:Name="GuidesButton" Content="Руководства Steam" Padding="10,4" Margin="0,0,8,0"
                             Visibility="Collapsed" Click="OnGuidesClick" />
-                    <Button x:Name="RefreshTipsButton" Content="Обновить подсказки" Padding="10,4" Margin="0,0,8,0"
-                            Visibility="Collapsed" Click="OnRefreshTipsClick" />
                     <Button Content="Закрыть" MinWidth="90" Click="OnCloseClick" />
                 </StackPanel>
                 <StackPanel>
