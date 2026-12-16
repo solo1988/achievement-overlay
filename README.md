@@ -48,7 +48,7 @@ Settings → Sync. Off until you turn **Send unlocks** on. Only unlocks that hap
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | Send unlocks | Off | Post each new unlock. The popup never waits for the server |
-| Endpoint | `https://achievs.fayya.keenetic.link/api/update_achievement` | Where the request goes |
+| Endpoint | `http://IPHOST/api/update_achievement` | Where the request goes. Replace `IPHOST` with your server |
 | User ID | 0 | Integer sent as `user_id` |
 | Time offset (hours) | 3 | Added to the time in the unlock file. 0 sends that time unchanged |
 
