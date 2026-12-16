@@ -163,6 +163,46 @@ public class StrategePageTests
     }
 
     [Fact]
+    public void ParseTrophyList_ReadsBlackMythWukongAndAw10Path()
+    {
+        var html = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", "stratege-wukong-trophies.html"));
+
+        var list = StrategePages.ParseTrophyList(html, "ps5", "black_myth_wukong");
+
+        Assert.Equal(36, list.Count);
+        var fulfillment = Assert.Single(list, trophy => trophy.Slug == "final_fulfillment");
+        Assert.Equal("https://stratege.ru/ps5/trophies/black_myth_wukong/spisok/final_fulfillment", fulfillment.Url);
+
+        const string windows = """
+            var gjs_tlinks = {1: "/w10/trophies/black_myth_wukong/spisok/home_is_behind"};
+            """;
+        var onWindows = StrategePages.ParseTrophyList(windows, "w10", "black_myth_wukong");
+        var home = Assert.Single(onWindows);
+        Assert.Equal("https://stratege.ru/w10/trophies/black_myth_wukong/spisok/home_is_behind", home.Url);
+    }
+
+    [Fact]
+    public void Expand_FillsPlatformGameAndTrophy()
+    {
+        var list = StrategeSources.Expand(StrategeSources.DefaultTemplates[0], "w10", "black_myth_wukong");
+        Assert.Equal("https://stratege.ru/w10/games/black_myth_wukong/trophies/spisok?nax=1&sort=1", list);
+
+        var page = StrategeSources.Expand(StrategeSources.DefaultTemplates[1], "ps5", "black_myth_wukong");
+        Assert.Equal("https://stratege.ru/ps5/games/black_myth_wukong/trophies", page);
+
+        var tip = StrategeSources.Expand(StrategeSources.DefaultTemplates[2], "ps5", "black_myth_wukong", "final_fulfillment");
+        Assert.Equal("https://stratege.ru/ps5/trophies/black_myth_wukong/spisok/final_fulfillment?nax=1&sort_helps=3", tip);
+        Assert.Equal(tip, StrategeSources.TipRequest(tip));
+
+        Assert.True(StrategeSources.TryReadGameUrl(
+            "https://stratege.ru/w10/games/black_myth_wukong/trophies",
+            out var platform,
+            out var game));
+        Assert.Equal("w10", platform);
+        Assert.Equal("black_myth_wukong", game);
+    }
+
+    [Fact]
     public void IsGamePage_RejectsTheGenericCatalog()
     {
         var html = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", "stratege-generic-page.html"));
@@ -295,6 +335,38 @@ public class StrategeCollectionTests
         fixture.Service.BeginCollect("1", "Test Game", One("Alpha"));
         await fixture.Finish("1");
         Assert.Equal(6, fixture.Handler.Count);
+    }
+
+    [Fact]
+    public async Task AnOverrideUrl_IsRequestedBeforeTheTemplates()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "tip-override-" + Guid.NewGuid().ToString("N"));
+        var handler = new ScriptedHandler();
+        var sources = new StrategeSources
+        {
+            Platforms = ["ps5"],
+            Templates = StrategeSources.DefaultTemplates.ToList(),
+            GameUrls = new Dictionary<string, string>
+            {
+                ["2358720"] = "https://stratege.ru/w10/games/black_myth_wukong/trophies"
+            }
+        };
+        var service = new StrategeTipService(new StrategeTipCache(root), handler, TimeSpan.Zero, () => true, () => sources);
+        try
+        {
+            service.BeginCollect("2358720", "Black Myth: Wukong", One("Home is Behind"));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            var pending = await handler.Take(timeout.Token);
+            Assert.Equal("https://stratege.ru/w10/games/black_myth_wukong/trophies", pending.Url.AbsoluteUri);
+            pending.Body.SetResult("<title>Трофеи Black Myth: Wukong</title>");
+        }
+        finally
+        {
+            service.Dispose();
+            await handler.DisposeAsync();
+            if (Directory.Exists(root))
+                Directory.Delete(root, true);
+        }
     }
 
     [Fact]

@@ -104,6 +104,31 @@ public sealed class AppConfig
         UpdateConfigValues(values, _settingsFilePath);
     }
 
+    public string StrategeGameUrl(string appId)
+    {
+        Reload();
+        return _settings.StrategeGameUrls != null && _settings.StrategeGameUrls.TryGetValue(appId, out var url)
+            ? url
+            : "";
+    }
+
+    public void SetStrategeGameUrl(string appId, string url)
+    {
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (_settings.StrategeGameUrls != null)
+        {
+            foreach (var pair in _settings.StrategeGameUrls)
+                map[pair.Key] = pair.Value;
+        }
+
+        if (string.IsNullOrWhiteSpace(url))
+            map.Remove(appId);
+        else
+            map[appId] = url.Trim();
+
+        UpdateConfigValues(new Dictionary<string, object?> { [nameof(SettingsData.StrategeGameUrls)] = map });
+    }
+
     internal void UpdateConfigValues(IReadOnlyDictionary<string, object?> values, string settingsPath)
     {
         lock (_lock)
@@ -273,6 +298,18 @@ public sealed class AppConfig
 
         if (!root.TryGetProperty("loadStrategeTips", out _))
             settings.LoadStrategeTips = true;
+
+        if (!root.TryGetProperty("strategePlatforms", out _))
+            settings.StrategePlatforms = StrategeSources.DefaultPlatforms.ToList();
+        settings.StrategePlatforms ??= [];
+
+        if (!root.TryGetProperty("strategeListTemplates", out _))
+            settings.StrategeListTemplates = StrategeSources.DefaultTemplates.ToList();
+        settings.StrategeListTemplates ??= [];
+
+        if (!root.TryGetProperty("strategeGameUrls", out _))
+            settings.StrategeGameUrls = new Dictionary<string, string>(StringComparer.Ordinal);
+        settings.StrategeGameUrls ??= new Dictionary<string, string>(StringComparer.Ordinal);
     }
 
     private static void Validate(SettingsData settings)
@@ -559,6 +596,21 @@ public sealed class SettingsData
     /// </summary>
     [JsonPropertyName("loadStrategeTips")]
     public bool LoadStrategeTips { get; set; }
+
+    /// <summary>Platforms tried, in order, when a game has no pasted list address. Absent reads as the shipped order, which includes <c>w10</c>.</summary>
+    [JsonPropertyName("strategePlatforms")]
+    public List<string>? StrategePlatforms { get; set; }
+
+    /// <summary>
+    /// Addresses tried for each platform. <c>{trophy}</c> marks the tip page used when the list did
+    /// not name the achievement. Absent reads as the addresses the app already requested.
+    /// </summary>
+    [JsonPropertyName("strategeListTemplates")]
+    public List<string>? StrategeListTemplates { get; set; }
+
+    /// <summary>AppId to an exact stratege list address. Tried before the templates.</summary>
+    [JsonPropertyName("strategeGameUrls")]
+    public Dictionary<string, string>? StrategeGameUrls { get; set; }
 
     // --- Config generator settings (optional; used by the Add-game dialog) ---
 

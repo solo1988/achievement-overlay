@@ -126,7 +126,8 @@ public sealed class TrayApplicationContext : ApplicationContext
             new StrategeTipCache(StrategeTipCache.DefaultRoot),
             handler: null,
             delay: null,
-            () => _config.LoadStrategeTips);
+            () => _config.LoadStrategeTips,
+            () => StrategeSources.From(_config.GetCurrent()));
         _watcher = CreateWatcher(validSavesPaths);
 
         NotifyTrackingConfiguredForExistingFolders();
@@ -682,7 +683,12 @@ public sealed class TrayApplicationContext : ApplicationContext
                 ? "Current game: no match"
                 : $"Current game: appid={choice.AppId}, how={choice.How}, achievements={list?.TotalCount ?? 0}");
 
-            var window = new GameAchievementsWindow(list, choice.How, _config.GameAchievementsShortcut);
+            var window = new GameAchievementsWindow(
+                list,
+                choice.How,
+                _config.GameAchievementsShortcut,
+                _config.StrategeGameUrl,
+                _config.SetStrategeGameUrl);
             window.PlaceOver(AppUtilities.GetForegroundWindowRect());
             window.Closed += (_, _) =>
             {
@@ -736,7 +742,7 @@ public sealed class TrayApplicationContext : ApplicationContext
                 AchievementLibrary.Load(_gameCache.GetAll(), _config.GseSavesPaths, _config.Language, AchievementSchemaCache.Default),
                 _gameNames.Snapshot());
             Logger.Info($"All games: {games.Count} game(s)");
-            var window = new AllGamesWindow(games, _config.AllGamesShortcut);
+            var window = new AllGamesWindow(games, _config.AllGamesShortcut, _config.StrategeGameUrl, _config.SetStrategeGameUrl);
             window.Closed += (_, _) =>
             {
                 if (ReferenceEquals(_allGamesWindow, window))

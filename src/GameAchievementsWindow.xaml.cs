@@ -17,9 +17,18 @@ public partial class GameAchievementsWindow : Window
     private bool _closing;
     private GameAchievementList? _game;
     private readonly TipSession _tips = new();
+    private readonly Func<string, string>? _readStrategeUrl;
+    private readonly Action<string, string>? _writeStrategeUrl;
 
-    public GameAchievementsWindow(GameAchievementList? game, RunningGameHow how, string shortcut)
+    public GameAchievementsWindow(
+        GameAchievementList? game,
+        RunningGameHow how,
+        string shortcut,
+        Func<string, string>? readStrategeUrl = null,
+        Action<string, string>? writeStrategeUrl = null)
     {
+        _readStrategeUrl = readStrategeUrl;
+        _writeStrategeUrl = writeStrategeUrl;
         InitializeComponent();
         DialogChrome.ApplyThemeBrushes(Resources);
         DialogChrome.ClampToScreen(this);
@@ -43,6 +52,7 @@ public partial class GameAchievementsWindow : Window
             TitleText.Text = game.GameName;
             SummaryText.Text = game.Summary;
             GuidesButton.Visibility = Visibility.Visible;
+            ShowStrategeUrl(game.AppId);
             BindRows(game);
         }
 
@@ -119,6 +129,23 @@ public partial class GameAchievementsWindow : Window
     }
 
     private void ApplyTipsHeader(TipHeaderState state) => TipHeaderBinder.Apply(TipsButton, TipsLabel, state, Resources);
+
+    private void ShowStrategeUrl(string appId)
+    {
+        if (_writeStrategeUrl == null)
+            return;
+
+        StrategeUrlRow.Visibility = Visibility.Visible;
+        StrategeUrlBox.Text = _readStrategeUrl?.Invoke(appId) ?? "";
+    }
+
+    private void OnSaveStrategeUrl(object sender, RoutedEventArgs e)
+    {
+        if (_game == null || _writeStrategeUrl == null)
+            return;
+
+        _writeStrategeUrl(_game.AppId, StrategeUrlBox.Text.Trim());
+    }
 
     private void OnCollectTipsClick(object sender, RoutedEventArgs e)
     {
