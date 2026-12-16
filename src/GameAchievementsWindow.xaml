@@ -23,6 +23,7 @@
         </Grid.RowDefinitions>
 
         <Border Grid.Row="0" Padding="22,16,22,8">
+            <StackPanel>
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
                     <TextBlock x:Name="TipsLabel" FontSize="12" Opacity="0.75" VerticalAlignment="Center"
@@ -40,6 +41,14 @@
                     <TextBlock x:Name="HintText" FontSize="12" Opacity="0.75" Margin="0,2,0,0" TextWrapping="Wrap" />
                 </StackPanel>
             </DockPanel>
+            <DockPanel x:Name="StrategeUrlRow" Margin="0,10,0,0" Visibility="Collapsed">
+                <Button DockPanel.Dock="Right" Content="Сохранить" Padding="10,4" Margin="8,0,0,0" Click="OnSaveStrategeUrl" />
+                <StackPanel>
+                    <TextBlock Text="Список на stratege.ru" FontSize="12" Opacity="0.75" Margin="0,0,0,4" />
+                    <TextBox x:Name="StrategeUrlBox" Height="28" VerticalContentAlignment="Center" />
+                </StackPanel>
+            </DockPanel>
+            </StackPanel>
         </Border>
 
         <Grid Grid.Row="1" Margin="22,4,14,16">

@@ -22,5 +22,12 @@
   "screenshotOnUnlock": true,
   "screenshotFolder": "",
   "loadStrategeTips": true,
+  "strategePlatforms": ["ps5", "pc", "w10", "ps4"],
+  "strategeListTemplates": [
+    "https://stratege.ru/{platform}/games/{game}/trophies/spisok?nax=1&sort=1",
+    "https://stratege.ru/{platform}/games/{game}/trophies",
+    "https://stratege.ru/{platform}/trophies/{game}/spisok/{trophy}?nax=1&sort_helps=3"
+  ],
+  "strategeGameUrls": {},
   "trackingConfigured": {}
 }

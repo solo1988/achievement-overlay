@@ -425,6 +425,62 @@
                                 </DockPanel>
                             </Border>
 
+                            <TextBlock Style="{StaticResource SectionHeading}" Text="Источники подсказок" Margin="0,22,0,8" />
+
+                            <Border Style="{StaticResource Card}" Padding="14,12">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource CardTitle}" Text="Платформы" />
+                                    <TextBlock Style="{StaticResource CardDescription}" Margin="0,2,0,8"
+                                               Text="Порядок поиска страницы игры. Берётся первая, которая нашлась." />
+                                    <ListBox x:Name="PlatformList" Height="96" />
+                                    <DockPanel Margin="0,8,0,0">
+                                        <Button DockPanel.Dock="Right" Content="Добавить" Padding="10,4" Margin="8,0,0,0" Click="OnAddPlatform" />
+                                        <TextBox x:Name="PlatformBox" Height="32" VerticalContentAlignment="Center" />
+                                    </DockPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <Button Content="Удалить" Padding="10,4" Margin="0,0,8,0" Click="OnRemovePlatform" />
+                                        <Button Content="Выше" Padding="10,4" Margin="0,0,8,0" Click="OnPlatformUp" />
+                                        <Button Content="Ниже" Padding="10,4" Click="OnPlatformDown" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}" Margin="0,8,0,0" Padding="14,12">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource CardTitle}" Text="Шаблоны адресов" />
+                                    <TextBlock Style="{StaticResource CardDescription}" Margin="0,2,0,8" TextWrapping="Wrap"
+                                               Text="{}{platform} и {game} — адрес списка. {trophy} — адрес страницы подсказки, если трофей не нашёлся в списке. Вкладки других списков и страницы page= читаются с уже открытой страницы." />
+                                    <ListBox x:Name="TemplateList" Height="110" />
+                                    <DockPanel Margin="0,8,0,0">
+                                        <Button DockPanel.Dock="Right" Content="Добавить" Padding="10,4" Margin="8,0,0,0" Click="OnAddTemplate" />
+                                        <TextBox x:Name="TemplateBox" Height="32" VerticalContentAlignment="Center" />
+                                    </DockPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <Button Content="Удалить" Padding="10,4" Margin="0,0,8,0" Click="OnRemoveTemplate" />
+                                        <Button Content="Выше" Padding="10,4" Margin="0,0,8,0" Click="OnTemplateUp" />
+                                        <Button Content="Ниже" Padding="10,4" Click="OnTemplateDown" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}" Margin="0,8,0,0" Padding="14,12">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource CardTitle}" Text="Свои адреса игр" />
+                                    <TextBlock Style="{StaticResource CardDescription}" Margin="0,2,0,8"
+                                               Text="AppID и точный адрес списка. Он проверяется раньше шаблонов." />
+                                    <ListBox x:Name="GameUrlList" Height="96" />
+                                    <DockPanel Margin="0,8,0,0">
+                                        <Button DockPanel.Dock="Right" Content="Добавить" Padding="10,4" Margin="8,0,0,0" Click="OnAddGameUrl" />
+                                        <TextBox x:Name="GameUrlBox" Height="32" VerticalContentAlignment="Center" Margin="8,0,0,0" />
+                                        <TextBox x:Name="GameUrlAppBox" Width="110" Height="32" VerticalContentAlignment="Center" />
+                                    </DockPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <Button Content="Удалить" Padding="10,4" Margin="0,0,8,0" Click="OnRemoveGameUrl" />
+                                        <Button Content="Сбросить по умолчанию" Padding="10,4" Click="OnResetStrategeSources" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
                             <TextBlock Style="{StaticResource SectionHeading}" Text="Each game's own settings" Margin="0,22,0,8" />
 
                             <Border Style="{StaticResource Card}">

@@ -73,7 +73,7 @@ public static class StrategePages
 
     public const string UserAgent = "AchievementOverlay/1.0 (+https://github.com/solo1988/achievement-overlay)";
 
-    private static readonly string[] Platforms = ["ps5", "pc", "ps4"];
+    private static readonly string[] Platforms = ["ps5", "pc", "w10", "ps4"];
 
     public static string GamePage(string platform, string gameSlug)
         => $"https://stratege.ru/{platform}/games/{gameSlug}/trophies";
@@ -728,6 +728,7 @@ public sealed class StrategeTipService : IDisposable
     private readonly HttpClient _http;
     private readonly TimeSpan _delay;
     private readonly Func<bool> _enabled;
+    private readonly Func<StrategeSources> _sources;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly object _sync = new();
     private readonly Dictionary<string, Collection> _running = new(StringComparer.Ordinal);
@@ -735,11 +736,17 @@ public sealed class StrategeTipService : IDisposable
     private readonly CancellationTokenSource _lifetime = new();
     private DateTimeOffset _lastRequest = DateTimeOffset.MinValue;
 
-    public StrategeTipService(StrategeTipCache cache, HttpMessageHandler? handler, TimeSpan? delay, Func<bool> enabled)
+    public StrategeTipService(
+        StrategeTipCache cache,
+        HttpMessageHandler? handler,
+        TimeSpan? delay,
+        Func<bool> enabled,
+        Func<StrategeSources>? sources = null)
     {
         _cache = cache;
         _delay = delay ?? StrategePages.CrawlDelay;
         _enabled = enabled;
+        _sources = sources ?? (() => StrategeSources.Default);
         _http = handler == null
             ? new HttpClient(new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All })
             : new HttpClient(handler);
@@ -874,7 +881,7 @@ public sealed class StrategeTipService : IDisposable
             return;
         }
 
-        var (platform, trophies) = await ResolvePlatformAsync(slug, job.GameName, _lifetime.Token).ConfigureAwait(false);
+        var (platform, trophies) = await ResolvePlatformAsync(job.AppId, slug, job.GameName, _lifetime.Token).ConfigureAwait(false);
         if (platform == null || trophies == null)
         {
             StoreMissing(job, pending, slug, null);
@@ -980,40 +987,63 @@ public sealed class StrategeTipService : IDisposable
         public bool Running { get; set; } = true;
     }
 
-    private async Task<(string? Platform, IReadOnlyList<StrategeTrophy>? Trophies)> ResolvePlatformAsync(string slug, string gameName, CancellationToken cancellationToken)
+    private async Task<(string? Platform, IReadOnlyList<StrategeTrophy>? Trophies)> ResolvePlatformAsync(
+        string appId,
+        string slug,
+        string gameName,
+        CancellationToken cancellationToken)
     {
-        foreach (var platform in StrategePages.PlatformOrder)
+        var sources = _sources();
+        var pasted = sources.OverrideFor(appId);
+        if (!string.IsNullOrEmpty(pasted))
         {
-            var gameUrl = StrategePages.GamePage(platform, slug);
-            var page = await GetAsync(gameUrl, cancellationToken).ConfigureAwait(false);
-            if (page == null || !StrategePages.IsGamePage(page, gameName))
+            var html = await GetAsync(pasted, cancellationToken).ConfigureAwait(false);
+            if (html != null)
+            {
+                StrategeSources.TryReadGameUrl(pasted, out var pastedPlatform, out var pastedGame);
+                if (pastedPlatform.Length == 0)
+                    pastedPlatform = sources.Platforms.FirstOrDefault() ?? "ps5";
+                if (pastedGame.Length == 0)
+                    pastedGame = slug;
+
+                var fromPaste = new List<StrategeTrophy>();
+                await AbsorbList(fromPaste, pasted, html, pastedPlatform, pastedGame, cancellationToken).ConfigureAwait(false);
+                await AbsorbTabs(fromPaste, html, pastedPlatform, pastedGame, cancellationToken).ConfigureAwait(false);
+                Logger.Info($"Stratege tips: {gameName} ({appId}) from pasted {pasted} ({fromPaste.Count} trophies).");
+                if (fromPaste.Count > 0 || StrategePages.IsGamePage(html, gameName))
+                    return (pastedPlatform, fromPaste);
+            }
+        }
+
+        foreach (var platform in sources.Platforms)
+        {
+            var trophies = new List<StrategeTrophy>();
+            var sawGame = false;
+            string? used = null;
+            foreach (var template in sources.ListTemplates)
+            {
+                var url = StrategeSources.Expand(template, platform, slug);
+                var html = await GetAsync(url, cancellationToken).ConfigureAwait(false);
+                if (html == null)
+                    continue;
+
+                used ??= url;
+                if (StrategePages.IsGamePage(html, gameName))
+                    sawGame = true;
+
+                var before = trophies.Count;
+                await AbsorbList(trophies, url, html, platform, slug, cancellationToken).ConfigureAwait(false);
+                await AbsorbTabs(trophies, html, platform, slug, cancellationToken).ConfigureAwait(false);
+                if (trophies.Count > before)
+                    used = url;
+                if (trophies.Count > 0)
+                    break;
+            }
+
+            if (trophies.Count == 0 && !sawGame)
             {
                 Logger.Info($"Stratege {platform} has no page for '{gameName}' ({slug}).");
                 continue;
-            }
-
-            var trophies = new List<StrategeTrophy>();
-            var listUrl = StrategePages.TrophyList(platform, slug);
-            var list = await GetAsync(listUrl, cancellationToken).ConfigureAwait(false);
-            if (list != null)
-                await AbsorbList(trophies, listUrl, list, platform, slug, cancellationToken).ConfigureAwait(false);
-
-            var used = listUrl;
-            if (trophies.Count == 0)
-            {
-                Logger.Info($"Stratege list {listUrl} yielded no trophies for '{gameName}'.");
-                used = gameUrl;
-                await AbsorbList(trophies, gameUrl, page, platform, slug, cancellationToken).ConfigureAwait(false);
-                foreach (var extra in StrategePages.ListPages(page, platform, slug))
-                {
-                    var extraHtml = await GetAsync(extra, cancellationToken).ConfigureAwait(false);
-                    if (extraHtml == null)
-                        continue;
-
-                    var before = trophies.Count;
-                    await AbsorbList(trophies, extra, extraHtml, platform, slug, cancellationToken).ConfigureAwait(false);
-                    Logger.Info($"Stratege list {extra} added {trophies.Count - before} trophies.");
-                }
             }
 
             Logger.Info($"Stratege tips: {gameName} on {platform} ({slug}) from {used} ({trophies.Count} trophies).");
@@ -1021,6 +1051,25 @@ public sealed class StrategeTipService : IDisposable
         }
 
         return (null, null);
+    }
+
+    private async Task AbsorbTabs(
+        List<StrategeTrophy> trophies,
+        string html,
+        string platform,
+        string gameSlug,
+        CancellationToken cancellationToken)
+    {
+        foreach (var extra in StrategePages.ListPages(html, platform, gameSlug))
+        {
+            var extraHtml = await GetAsync(extra, cancellationToken).ConfigureAwait(false);
+            if (extraHtml == null)
+                continue;
+
+            var before = trophies.Count;
+            await AbsorbList(trophies, extra, extraHtml, platform, gameSlug, cancellationToken).ConfigureAwait(false);
+            Logger.Info($"Stratege list {extra} added {trophies.Count - before} trophies.");
+        }
     }
 
     private async Task AbsorbList(
@@ -1069,15 +1118,16 @@ public sealed class StrategeTipService : IDisposable
         if (!StrategePages.TryFind(byName, englishName, out var trophy) || trophy == null)
         {
             var guessed = StrategeSlug.FromDisplayName(englishName);
+            var template = _sources().TipTemplate;
             trophy = new StrategeTrophy
             {
                 EnglishName = englishName,
                 Slug = guessed,
-                Url = $"https://stratege.ru/{platform}/trophies/{gameSlug}/spisok/{guessed}"
+                Url = StrategeSources.Expand(template, platform, gameSlug, guessed)
             };
         }
 
-        var url = trophy.Url + "?nax=1&sort_helps=3";
+        var url = StrategeSources.TipRequest(trophy.Url);
         var html = await GetAsync(url, cancellationToken).ConfigureAwait(false);
         if (html == null || !StrategePages.IsTrophyPage(html, englishName))
         {

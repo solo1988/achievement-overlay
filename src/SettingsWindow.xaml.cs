@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Windows;
@@ -71,6 +72,10 @@ public partial class SettingsWindow : Window
     };
 
     private readonly SettingsData _current;
+    private readonly ObservableCollection<string> _platforms = new();
+    private readonly ObservableCollection<string> _templates = new();
+    private readonly ObservableCollection<string> _gameUrlRows = new();
+    private readonly Dictionary<string, string> _gameUrls = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Pairs each cell of the position grid to the value it stands for, so loading and collecting read
@@ -206,6 +211,7 @@ public partial class SettingsWindow : Window
         ScreenshotToggle.IsChecked = _current.ScreenshotOnUnlock;
         ScreenshotFolderBox.Text = _current.ScreenshotFolder ?? "";
         StrategeTipsToggle.IsChecked = _current.LoadStrategeTips;
+        FillStrategeSources();
 
         SteamKeyMasked.Password = _current.SteamWebApiKey ?? "";
         SteamKeyPlain.Text = _current.SteamWebApiKey ?? "";
@@ -234,6 +240,9 @@ public partial class SettingsWindow : Window
         ScreenshotOnUnlock = ScreenshotToggle.IsChecked == true,
         ScreenshotFolder = ScreenshotFolderBox.Text.Trim(),
         LoadStrategeTips = StrategeTipsToggle.IsChecked == true,
+        StrategePlatforms = _platforms.ToList(),
+        StrategeListTemplates = _templates.ToList(),
+        StrategeGameUrls = new Dictionary<string, string>(_gameUrls, StringComparer.Ordinal),
         RecentAchievementsShortcut = ShortcutBox.Text.Trim(),
         RecentAchievementsCount = ParseCount(),
         GameAchievementsShortcut = GameShortcutBox.Text.Trim(),
@@ -245,6 +254,123 @@ public partial class SettingsWindow : Window
         SteamWebApiKey = CurrentSteamKey().Trim(),
         FirecrawlApiKey = FirecrawlKeyBox.Text.Trim()
     };
+
+    private void FillStrategeSources()
+    {
+        _platforms.Clear();
+        foreach (var platform in _current.StrategePlatforms ?? StrategeSources.DefaultPlatforms)
+            _platforms.Add(platform);
+        _templates.Clear();
+        foreach (var template in _current.StrategeListTemplates ?? StrategeSources.DefaultTemplates)
+            _templates.Add(template);
+        _gameUrls.Clear();
+        _gameUrlRows.Clear();
+        if (_current.StrategeGameUrls != null)
+        {
+            foreach (var pair in _current.StrategeGameUrls.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+            {
+                _gameUrls[pair.Key] = pair.Value;
+                _gameUrlRows.Add(pair.Key + "  " + pair.Value);
+            }
+        }
+
+        PlatformList.ItemsSource = _platforms;
+        TemplateList.ItemsSource = _templates;
+        GameUrlList.ItemsSource = _gameUrlRows;
+    }
+
+    private void OnAddPlatform(object sender, RoutedEventArgs e)
+    {
+        var platform = PlatformBox.Text.Trim();
+        if (platform.Length == 0 || _platforms.Any(item => item.Equals(platform, StringComparison.OrdinalIgnoreCase)))
+            return;
+
+        _platforms.Add(platform);
+        PlatformBox.Text = "";
+    }
+
+    private void OnRemovePlatform(object sender, RoutedEventArgs e) => RemoveSelected(_platforms, PlatformList);
+
+    private void OnPlatformUp(object sender, RoutedEventArgs e) => MoveSelected(_platforms, PlatformList, -1);
+
+    private void OnPlatformDown(object sender, RoutedEventArgs e) => MoveSelected(_platforms, PlatformList, 1);
+
+    private void OnAddTemplate(object sender, RoutedEventArgs e)
+    {
+        var template = TemplateBox.Text.Trim();
+        if (template.Length == 0)
+            return;
+
+        _templates.Add(template);
+        TemplateBox.Text = "";
+    }
+
+    private void OnRemoveTemplate(object sender, RoutedEventArgs e) => RemoveSelected(_templates, TemplateList);
+
+    private void OnTemplateUp(object sender, RoutedEventArgs e) => MoveSelected(_templates, TemplateList, -1);
+
+    private void OnTemplateDown(object sender, RoutedEventArgs e) => MoveSelected(_templates, TemplateList, 1);
+
+    private void OnAddGameUrl(object sender, RoutedEventArgs e)
+    {
+        var appId = GameUrlAppBox.Text.Trim();
+        var url = GameUrlBox.Text.Trim();
+        if (appId.Length == 0 || url.Length == 0)
+            return;
+
+        _gameUrls[appId] = url;
+        var row = appId + "  " + url;
+        var existing = _gameUrlRows.FirstOrDefault(item => item.StartsWith(appId + "  ", StringComparison.Ordinal));
+        if (existing != null)
+            _gameUrlRows[_gameUrlRows.IndexOf(existing)] = row;
+        else
+            _gameUrlRows.Add(row);
+
+        GameUrlAppBox.Text = "";
+        GameUrlBox.Text = "";
+    }
+
+    private void OnRemoveGameUrl(object sender, RoutedEventArgs e)
+    {
+        if (GameUrlList.SelectedItem is not string row)
+            return;
+
+        var split = row.IndexOf("  ", StringComparison.Ordinal);
+        if (split > 0)
+            _gameUrls.Remove(row[..split]);
+        _gameUrlRows.Remove(row);
+    }
+
+    private void OnResetStrategeSources(object sender, RoutedEventArgs e)
+    {
+        _platforms.Clear();
+        foreach (var platform in StrategeSources.DefaultPlatforms)
+            _platforms.Add(platform);
+        _templates.Clear();
+        foreach (var template in StrategeSources.DefaultTemplates)
+            _templates.Add(template);
+    }
+
+    private static void RemoveSelected(ObservableCollection<string> items, System.Windows.Controls.ListBox list)
+    {
+        if (list.SelectedIndex < 0)
+            return;
+
+        items.RemoveAt(list.SelectedIndex);
+    }
+
+    private static void MoveSelected(ObservableCollection<string> items, System.Windows.Controls.ListBox list, int delta)
+    {
+        var index = list.SelectedIndex;
+        var next = index + delta;
+        if (index < 0 || next < 0 || next >= items.Count)
+            return;
+
+        var item = items[index];
+        items.RemoveAt(index);
+        items.Insert(next, item);
+        list.SelectedIndex = next;
+    }
 
     private string CollectEndpoint()
     {

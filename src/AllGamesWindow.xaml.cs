@@ -18,9 +18,17 @@ public partial class AllGamesWindow : Window
     private GameAchievementList? _shown;
     private List<AchievementRowView> _views = new();
     private readonly TipSession _tips = new();
+    private readonly Func<string, string>? _readStrategeUrl;
+    private readonly Action<string, string>? _writeStrategeUrl;
 
-    public AllGamesWindow(IReadOnlyList<GameAchievementList> games, string shortcut)
+    public AllGamesWindow(
+        IReadOnlyList<GameAchievementList> games,
+        string shortcut,
+        Func<string, string>? readStrategeUrl = null,
+        Action<string, string>? writeStrategeUrl = null)
     {
+        _readStrategeUrl = readStrategeUrl;
+        _writeStrategeUrl = writeStrategeUrl;
         _games = games.ToList();
         InitializeComponent();
         DialogChrome.ApplyThemeBrushes(Resources);
@@ -113,6 +121,8 @@ public partial class AllGamesWindow : Window
                 GuidesButton.Visibility = Visibility.Collapsed;
             if (TipsButton != null && TipsLabel != null)
                 TipHeaderBinder.Apply(TipsButton, TipsLabel, TipHeaderState.Hidden, Resources);
+            if (StrategeUrlRow != null)
+                StrategeUrlRow.Visibility = Visibility.Collapsed;
             DetailTitle.Text = "";
             DetailSummary.Text = "";
             Rows.ItemsSource = null;
@@ -125,6 +135,11 @@ public partial class AllGamesWindow : Window
 
         _guidesAppId = game.AppId;
         _shown = game;
+        if (_writeStrategeUrl != null)
+        {
+            StrategeUrlRow.Visibility = Visibility.Visible;
+            StrategeUrlBox.Text = _readStrategeUrl?.Invoke(game.AppId) ?? "";
+        }
         GuidesButton.Visibility = Visibility.Visible;
         var visibility = SelectedVisibility();
         var rows = AchievementCatalog.Filter(game.Achievements, visibility);
@@ -140,6 +155,14 @@ public partial class AllGamesWindow : Window
     }
 
     private void ApplyTipsHeader(TipHeaderState state) => TipHeaderBinder.Apply(TipsButton, TipsLabel, state, Resources);
+
+    private void OnSaveStrategeUrl(object sender, RoutedEventArgs e)
+    {
+        if (_shown == null || _writeStrategeUrl == null)
+            return;
+
+        _writeStrategeUrl(_shown.AppId, StrategeUrlBox.Text.Trim());
+    }
 
     private void OnCollectTipsClick(object sender, RoutedEventArgs e)
     {

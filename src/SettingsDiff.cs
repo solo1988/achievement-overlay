@@ -38,10 +38,38 @@ internal static class SettingsDiff
         AddIfChanged(changed, nameof(SettingsData.ScreenshotOnUnlock), current.ScreenshotOnUnlock, edited.ScreenshotOnUnlock);
         AddIfChanged(changed, nameof(SettingsData.ScreenshotFolder), current.ScreenshotFolder ?? "", edited.ScreenshotFolder ?? "");
         AddIfChanged(changed, nameof(SettingsData.LoadStrategeTips), current.LoadStrategeTips, edited.LoadStrategeTips);
+        if (!SameSequence(current.StrategePlatforms, edited.StrategePlatforms))
+            changed[nameof(SettingsData.StrategePlatforms)] = edited.StrategePlatforms ?? [];
+        if (!SameSequence(current.StrategeListTemplates, edited.StrategeListTemplates))
+            changed[nameof(SettingsData.StrategeListTemplates)] = edited.StrategeListTemplates ?? [];
+        if (!SameMap(current.StrategeGameUrls, edited.StrategeGameUrls))
+            changed[nameof(SettingsData.StrategeGameUrls)] = edited.StrategeGameUrls ?? new Dictionary<string, string>();
         // A key absent from config and a key the user cleared are the same state, so compare both as "".
         AddIfChanged(changed, nameof(SettingsData.SteamWebApiKey), current.SteamWebApiKey ?? "", edited.SteamWebApiKey ?? "");
         AddIfChanged(changed, nameof(SettingsData.FirecrawlApiKey), current.FirecrawlApiKey ?? "", edited.FirecrawlApiKey ?? "");
         return changed;
+    }
+
+    private static bool SameSequence(IReadOnlyList<string>? current, IReadOnlyList<string>? edited)
+    {
+        current ??= [];
+        edited ??= [];
+        return current.Count == edited.Count && current.SequenceEqual(edited, StringComparer.Ordinal);
+    }
+
+    private static bool SameMap(IReadOnlyDictionary<string, string>? current, IReadOnlyDictionary<string, string>? edited)
+    {
+        current ??= new Dictionary<string, string>();
+        edited ??= new Dictionary<string, string>();
+        if (current.Count != edited.Count)
+            return false;
+        foreach (var pair in current)
+        {
+            if (!edited.TryGetValue(pair.Key, out var value) || !string.Equals(value, pair.Value, StringComparison.Ordinal))
+                return false;
+        }
+
+        return true;
     }
 
     private static void AddIfChanged<T>(Dictionary<string, object?> changed, string name, T current, T edited)

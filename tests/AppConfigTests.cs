@@ -588,6 +588,36 @@ public class AppConfigTests : IDisposable
         Assert.True(settings.ScreenshotOnUnlock);
         Assert.Equal("", settings.ScreenshotFolder);
         Assert.True(settings.LoadStrategeTips);
+        Assert.Equal(StrategeSources.DefaultPlatforms, settings.StrategePlatforms);
+        Assert.Equal(StrategeSources.DefaultTemplates, settings.StrategeListTemplates);
+        Assert.NotNull(settings.StrategeGameUrls);
+        Assert.Empty(settings.StrategeGameUrls);
+    }
+
+    [Fact]
+    public void EmptyStrategePlatformList_IsKept_AndAPastedUrlRoundTrips()
+    {
+        File.WriteAllText(_settingsPath, """
+            {
+              "gseSavesPaths": "C:\\Saves",
+              "gamesPaths": "C:\\Games",
+              "displayDuration": 7,
+              "recentAchievementsCount": 5,
+              "strategePlatforms": [],
+              "strategeListTemplates": ["https://stratege.ru/{platform}/games/{game}/trophies"]
+            }
+            """);
+
+        var config = new AppConfig(_settingsPath);
+        var settings = config.GetCurrent();
+        Assert.Empty(settings.StrategePlatforms!);
+        Assert.Equal(["https://stratege.ru/{platform}/games/{game}/trophies"], settings.StrategeListTemplates);
+
+        config.SetStrategeGameUrl("2358720", "https://stratege.ru/w10/games/black_myth_wukong/trophies");
+        Assert.Equal("https://stratege.ru/w10/games/black_myth_wukong/trophies", config.StrategeGameUrl("2358720"));
+
+        config.SetStrategeGameUrl("2358720", "");
+        Assert.Equal("", config.StrategeGameUrl("2358720"));
     }
 
     [Fact]
