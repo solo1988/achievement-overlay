@@ -205,6 +205,7 @@ public partial class SettingsWindow : Window
         GameOverlaySettingsToggle.IsChecked = _current.UseGameOverlaySettings;
         ScreenshotToggle.IsChecked = _current.ScreenshotOnUnlock;
         ScreenshotFolderBox.Text = _current.ScreenshotFolder ?? "";
+        StrategeTipsToggle.IsChecked = _current.LoadStrategeTips;
 
         SteamKeyMasked.Password = _current.SteamWebApiKey ?? "";
         SteamKeyPlain.Text = _current.SteamWebApiKey ?? "";
@@ -232,6 +233,7 @@ public partial class SettingsWindow : Window
         UseGameOverlaySettings = GameOverlaySettingsToggle.IsChecked == true,
         ScreenshotOnUnlock = ScreenshotToggle.IsChecked == true,
         ScreenshotFolder = ScreenshotFolderBox.Text.Trim(),
+        LoadStrategeTips = StrategeTipsToggle.IsChecked == true,
         RecentAchievementsShortcut = ShortcutBox.Text.Trim(),
         RecentAchievementsCount = ParseCount(),
         GameAchievementsShortcut = GameShortcutBox.Text.Trim(),

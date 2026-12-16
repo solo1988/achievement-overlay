@@ -70,16 +70,27 @@ public sealed class AchievementWatcher : IDisposable
     // Debounce: tracks pending file change callbacks
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _debounceTokens = new();
 
-    // Appids already covered by a seeding pass. An appid absent from this set has a folder that
-    // appeared after Start(), so its existing unlocks must be seeded rather than replayed.
+    // Appids whose achievements.json was already on disk when Start() ran. Only those get a silent
+    // baseline. A file first seen afterwards is classified by its timestamps instead.
+    private readonly ConcurrentDictionary<string, byte> _baselineAppIds = new();
+
+    // Appids already covered by a seeding pass. Used when ProcessFile runs before Start (tests)
+    // and for the diff after a first-seen file has been classified.
     private readonly ConcurrentDictionary<string, byte> _seededAppIds = new();
 
     // Appids already announced via GameFolderObserved, so the per-file path raises at most once
     // per session. Concurrent because ProcessFileAsync runs on fire-and-forget tasks.
     private readonly ConcurrentDictionary<string, byte> _observedAppIds = new();
 
-    // Unix time the watcher started; unlocks older than this were earned before we were watching.
+    // Unix time the watcher started. A file that did not exist yet is not a silent baseline.
     private long _startedAtUnix;
+    private bool _started;
+
+    /// <summary>
+    /// An unlock this many seconds before Start still counts as fresh. The emulator writes the
+    /// file a moment after the achievement, and the clock on the save is not this machine's.
+    /// </summary>
+    public const int FreshUnlockToleranceSeconds = 120;
 
     private readonly TimeSpan _debounceDelay;
     private readonly int _maxRetries;
@@ -123,43 +134,126 @@ public sealed class AchievementWatcher : IDisposable
         if (_watchers.Count > 0)
             return;
 
+        _started = true;
         _startedAtUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 
         foreach (var path in _gseSavesPaths)
         {
+            if (Directory.Exists(path))
+            {
+                Attach(path, baseline: true);
+                continue;
+            }
+
+            var ancestor = NearestExistingAncestor(path);
+            if (ancestor == null)
+            {
+                Logger.Warn($"GSE Saves path does not exist and has no parent to watch: '{path}'");
+                continue;
+            }
+
+            Logger.Info($"GSE Saves path '{path}' is missing. Watching '{ancestor}' until it appears.");
+            WatchForRoot(path, ancestor);
+        }
+    }
+
+    /// <summary>The closest directory that exists, walking up from <paramref name="path"/>.</summary>
+    internal static string? NearestExistingAncestor(string path)
+    {
+        var current = Path.GetFullPath(path);
+        while (!string.IsNullOrEmpty(current))
+        {
+            if (Directory.Exists(current) && !string.Equals(Path.GetFullPath(path), current, StringComparison.OrdinalIgnoreCase))
+                return current;
+
+            var parent = Path.GetDirectoryName(current);
+            if (string.IsNullOrEmpty(parent) || string.Equals(parent, current, StringComparison.OrdinalIgnoreCase))
+                return null;
+            current = parent;
+        }
+
+        return null;
+    }
+
+    /// <summary>The next directory down from an existing ancestor toward the missing saves root.</summary>
+    internal static string NextMissingDirectory(string target, string existingAncestor)
+    {
+        var relative = Path.GetRelativePath(Path.GetFullPath(existingAncestor), Path.GetFullPath(target));
+        var first = relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0];
+        return Path.Combine(existingAncestor, first);
+    }
+
+    private void WatchForRoot(string target, string ancestor)
+    {
+        var waitingFor = NextMissingDirectory(target, ancestor);
+        var watcher = new FileSystemWatcher(ancestor)
+        {
+            IncludeSubdirectories = false,
+            NotifyFilter = NotifyFilters.DirectoryName
+        };
+        watcher.Created += (_, e) => OnPendingDirectory(target, waitingFor, e.FullPath);
+        watcher.Error += (_, e) => Logger.Warn($"FileSystemWatcher (parent) error: {e.GetException().Message}");
+        watcher.EnableRaisingEvents = true;
+        _watchers.Add(watcher);
+    }
+
+    private void OnPendingDirectory(string target, string waitingFor, string created)
+    {
+        if (!string.Equals(Path.GetFullPath(created), Path.GetFullPath(waitingFor), StringComparison.OrdinalIgnoreCase))
+            return;
+
+        if (Directory.Exists(target))
+        {
+            Logger.Info($"GSE Saves path appeared: '{target}'");
+            // These files were not on disk at Start, so they are classified, not silently baselined.
+            Attach(target, baseline: false);
+            foreach (var dir in Directory.GetDirectories(target))
+            {
+                var file = Path.Combine(dir, "achievements.json");
+                if (File.Exists(file))
+                    _ = ProcessFileAsync(file);
+            }
+            return;
+        }
+
+        WatchForRoot(target, created);
+    }
+
+    private void Attach(string path, bool baseline)
+    {
+        if (baseline)
             SeedExistingAchievementsFromDirectory(path);
 
-            var watcher = new FileSystemWatcher(path)
-            {
-                Filter = "achievements.json",
-                IncludeSubdirectories = true,
-                InternalBufferSize = 32768,
-                NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.CreationTime | NotifyFilters.FileName
-            };
+        var watcher = new FileSystemWatcher(path)
+        {
+            Filter = "achievements.json",
+            IncludeSubdirectories = true,
+            InternalBufferSize = 32768,
+            NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.CreationTime | NotifyFilters.FileName
+        };
 
-            watcher.Changed += OnFileChanged;
-            watcher.Created += OnFileChanged;
-            // A writer that saves via temp-file-plus-rename raises Renamed, which neither of the
-            // above covers — without this such an emulator's unlocks are missed silently.
-            watcher.Renamed += OnFileChanged;
-            watcher.Error += (_, e) => Logger.Warn($"FileSystemWatcher error: {e.GetException().Message}");
-            watcher.EnableRaisingEvents = true;
-            _watchers.Add(watcher);
+        watcher.Changed += OnFileChanged;
+        watcher.Created += OnFileChanged;
+        // A writer that saves via temp-file-plus-rename raises Renamed, which neither of the
+        // above covers — without this such an emulator's unlocks are missed silently.
+        watcher.Renamed += OnFileChanged;
+        watcher.Error += (_, e) => Logger.Warn($"FileSystemWatcher error: {e.GetException().Message}");
+        watcher.EnableRaisingEvents = true;
+        _watchers.Add(watcher);
 
-            // The achievements.json filter above does not fire on bare folder creation, so a second
-            // watcher tracks new top-level appid folders (the emulator's first-run signal).
-            var dirWatcher = new FileSystemWatcher(path)
-            {
-                IncludeSubdirectories = false,
-                NotifyFilter = NotifyFilters.DirectoryName
-            };
-            dirWatcher.Created += OnDirectoryCreated;
-            dirWatcher.Error += (_, e) => Logger.Warn($"FileSystemWatcher (dir) error: {e.GetException().Message}");
-            dirWatcher.EnableRaisingEvents = true;
-            _watchers.Add(dirWatcher);
+        // The achievements.json filter above does not fire on bare folder creation, so a second
+        // watcher tracks new top-level appid folders (the emulator's first-run signal).
+        var dirWatcher = new FileSystemWatcher(path)
+        {
+            IncludeSubdirectories = false,
+            NotifyFilter = NotifyFilters.DirectoryName
+        };
+        dirWatcher.Created += OnDirectoryCreated;
+        dirWatcher.Error += (_, e) => Logger.Warn($"FileSystemWatcher (dir) error: {e.GetException().Message}");
+        dirWatcher.EnableRaisingEvents = true;
+        _watchers.Add(dirWatcher);
 
-            Logger.Info($"Watching for achievements in '{path}'");
-        }
+        Logger.Info($"Watching for achievements in '{path}'");
     }
 
     /// <summary>
@@ -320,17 +414,17 @@ public sealed class AchievementWatcher : IDisposable
         if (_observedAppIds.TryAdd(appId, 0))
             GameFolderObserved?.Invoke(this, new GameFolderObservedEventArgs { AppId = appId, States = states });
 
-        // A folder that appeared after Start() was never seeded. Its pre-existing unlocks and
-        // progress must be recorded, not replayed — otherwise moving save files in mid-session
-        // (or a cloud sync dropping a folder) fires one popup per achievement, seconds apart.
-        if (_seededAppIds.TryAdd(appId, 0))
+        // A file that was not on disk at Start is not a silent baseline. Fresh unlocks in it are
+        // shown; an imported save (old earned_time) is recorded without a popup. ProcessFile before
+        // Start — the unit tests drive the watcher that way — still seeds the first read.
+        if (_started && _baselineAppIds.TryAdd(appId, 0))
         {
-            // Seed everything we currently see (earned + progress), not only old earned times.
-            SeedExistingAchievements(appId, states);
-            var earnedCount = states.Count(s => s.Value.Earned);
-            var progressCount = states.Count(s => s.Value.HasProgress);
-            Logger.Info($"Seeded newly seen appid {appId}: {earnedCount} earned, {progressCount} with progress");
+            ClassifyFirstSeen(appId, states, filePath);
+            return;
         }
+
+        if (_seededAppIds.TryAdd(appId, 0))
+            SeedExistingAchievements(appId, states);
 
         // Diff against cached state to find new unlocks and progress increases
         foreach (var (achName, state) in states)
@@ -471,8 +565,87 @@ public sealed class AchievementWatcher : IDisposable
     }
 
     /// <summary>
-    /// Scans all appid subdirectories under the GSE Saves path and seeds existing
-    /// achievements so they don't replay as new notifications.
+    /// An unlock in a file that appeared after Start. A real earned_time notifies when it is within
+    /// <see cref="FreshUnlockToleranceSeconds"/> of Start (or later). A missing time uses the file's
+    /// creation time: a file created after Start is a new unlock, an older file is an import.
+    /// </summary>
+    internal static bool ShouldNotifyFreshUnlock(long earnedTime, long startedAtUnix, long fileCreatedUnix)
+    {
+        if (earnedTime > 0)
+            return earnedTime >= startedAtUnix - FreshUnlockToleranceSeconds;
+
+        return fileCreatedUnix >= startedAtUnix;
+    }
+
+    /// <summary>The first progress value notifies only when the file itself was created after Start.</summary>
+    internal static bool ShouldNotifyFirstProgress(long fileCreatedUnix, long startedAtUnix)
+        => fileCreatedUnix >= startedAtUnix;
+
+    private void ClassifyFirstSeen(string appId, Dictionary<string, AchievementUnlockState> states, string filePath)
+    {
+        long createdUnix;
+        try
+        {
+            createdUnix = new DateTimeOffset(File.GetCreationTimeUtc(filePath)).ToUnixTimeSeconds();
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn($"Could not read the creation time of '{filePath}': {ex.Message}");
+            createdUnix = 0;
+        }
+
+        var earnedNotified = 0;
+        var progressNotified = 0;
+        foreach (var (achName, state) in states)
+        {
+            var key = $"{appId}|{achName}";
+            if (state.Earned)
+            {
+                _seenAchievements.TryAdd(key, state.EarnedTime);
+                if (state.HasProgress)
+                    _seenProgress.TryAdd(key, state.Progress);
+
+                if (!ShouldNotifyFreshUnlock(state.EarnedTime, _startedAtUnix, createdUnix))
+                    continue;
+
+                earnedNotified++;
+                Logger.Info($"New achievement unlocked: appid={appId}, name={achName}, time={state.EarnedTime}");
+                NewAchievement?.Invoke(this, new NewAchievementEventArgs
+                {
+                    AppId = appId,
+                    AchievementName = achName,
+                    EarnedTime = state.EarnedTime,
+                    UnlockState = state
+                });
+                continue;
+            }
+
+            if (!state.HasProgress)
+                continue;
+
+            _seenProgress.TryAdd(key, state.Progress);
+            if (state.Progress <= 0 || !ShouldNotifyFirstProgress(createdUnix, _startedAtUnix))
+                continue;
+
+            progressNotified++;
+            Logger.Info($"Achievement progress: appid={appId}, name={achName}, {state.Progress}/{state.MaxProgress}");
+            AchievementProgress?.Invoke(this, new AchievementProgressEventArgs
+            {
+                AppId = appId,
+                AchievementName = achName,
+                Progress = state.Progress,
+                MaxProgress = state.MaxProgress,
+                UnlockState = state
+            });
+        }
+
+        _seededAppIds.TryAdd(appId, 0);
+        Logger.Info($"First file for appid {appId}: notified {earnedNotified} unlock(s) and {progressNotified} progress update(s); the rest were already earned before this session.");
+    }
+
+    /// <summary>
+    /// Seeds achievements.json files that already exist. A folder with no file yet is not a
+    /// baseline — the file, when the emulator creates it, is classified as a first sight.
     /// </summary>
     private void SeedExistingAchievementsFromDirectory(string gseSavesPath)
     {
@@ -481,12 +654,13 @@ public sealed class AchievementWatcher : IDisposable
 
         foreach (var dir in Directory.GetDirectories(gseSavesPath))
         {
-            var appId = Path.GetFileName(dir);
-            _seededAppIds.TryAdd(appId, 0);
-
             var achievementsFile = Path.Combine(dir, "achievements.json");
             if (!File.Exists(achievementsFile))
                 continue;
+
+            var appId = Path.GetFileName(dir);
+            _baselineAppIds.TryAdd(appId, 0);
+            _seededAppIds.TryAdd(appId, 0);
 
             try
             {

@@ -31,6 +31,16 @@
                     <TextBlock Text="{Binding Detail}" FontSize="12" Opacity="0.75" Margin="0,4,0,0"
                                Visibility="{Binding DetailVisibility}" />
                     <TextBlock x:Name="StatusText" Text="{Binding Status}" FontSize="12" Margin="0,4,0,0" />
+                    <Expander Header="{Binding TipsHeading}" Margin="0,8,0,0"
+                              Visibility="{Binding TipsVisibility}">
+                        <StackPanel>
+                            <TextBlock Text="{Binding TipsBody}" FontSize="12" TextWrapping="Wrap" Opacity="0.9" />
+                            <Button Content="Источник: stratege.ru" HorizontalAlignment="Left" Margin="0,6,0,0"
+                                    Padding="8,2" Cursor="Hand"
+                                    Visibility="{Binding TipsSourceVisibility}"
+                                    local:ExternalLink.Url="{Binding TipsSourceUrl}" />
+                        </StackPanel>
+                    </Expander>
                 </StackPanel>
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="12,0,0,0">

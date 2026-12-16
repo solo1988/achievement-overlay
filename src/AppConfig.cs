@@ -56,6 +56,7 @@ public sealed class AppConfig
     public int RemoteSyncUserId { get { Reload(); return _settings.RemoteSyncUserId; } }
     public int RemoteSyncTimeOffsetHours { get { Reload(); return _settings.RemoteSyncTimeOffsetHours; } }
     public bool ScreenshotOnUnlock { get { Reload(); return _settings.ScreenshotOnUnlock; } }
+    public bool LoadStrategeTips { get { Reload(); return _settings.LoadStrategeTips; } }
 
     /// <summary>
     /// Where unlock screenshots are written. An empty setting is the Screenshots folder next to the exe.
@@ -269,6 +270,9 @@ public sealed class AppConfig
         // Absent means on. A key that is present and false is the user turning screenshots off.
         if (!root.TryGetProperty("screenshotOnUnlock", out _))
             settings.ScreenshotOnUnlock = true;
+
+        if (!root.TryGetProperty("loadStrategeTips", out _))
+            settings.LoadStrategeTips = true;
     }
 
     private static void Validate(SettingsData settings)
@@ -549,6 +553,12 @@ public sealed class SettingsData
     /// <summary>Empty means the Screenshots folder next to the executable.</summary>
     [JsonPropertyName("screenshotFolder")]
     public string ScreenshotFolder { get; set; } = "";
+
+    /// <summary>
+    /// Whether opening a game list asks stratege.ru for how-to-get tips. Absent reads as on.
+    /// </summary>
+    [JsonPropertyName("loadStrategeTips")]
+    public bool LoadStrategeTips { get; set; }
 
     // --- Config generator settings (optional; used by the Add-game dialog) ---
 

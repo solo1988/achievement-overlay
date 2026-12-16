@@ -587,6 +587,7 @@ public class AppConfigTests : IDisposable
         Assert.Equal(AppDefaults.RemoteSyncOffsetHours, settings.RemoteSyncTimeOffsetHours);
         Assert.True(settings.ScreenshotOnUnlock);
         Assert.Equal("", settings.ScreenshotFolder);
+        Assert.True(settings.LoadStrategeTips);
     }
 
     [Fact]

@@ -47,6 +47,8 @@ Each achievement has a play button. It searches YouTube for `{game name} {englis
 
 The cache lives next to the executable: `cache/<appid>/achievements.json` (including the English name) and `cache/<appid>/icons/`. Screenshots are `Screenshots/<appid>/<yyyy-MM-dd_HH-mm-ss>_<achievement name>.png`, in the folder from Settings or in `Screenshots` next to the executable when that folder is left empty.
 
+Opening either achievement list loads how-to-get tips from stratege.ru, one request at a time. They are cached in `tips/<appid>.json` for 14 days (a miss for 7). «Обновить подсказки» fetches them again. The switch is Settings → Notifications, «Загружать подсказки с stratege.ru». A file that already existed when the app started is a silent baseline; the first unlock written after that is shown, including when the game's save folder appears only after startup.
+
 ## Sending unlocks
 
 Settings → Sync. Off until you turn **Send unlocks** on. Only unlocks that happen while it is on are sent.

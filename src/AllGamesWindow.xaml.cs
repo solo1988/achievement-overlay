@@ -15,6 +15,9 @@ public partial class AllGamesWindow : Window
     private bool _refreshing;
     private bool _closing;
     private string? _guidesAppId;
+    private string? _tipsGameName;
+    private List<AchievementRowView> _views = new();
+    private CancellationTokenSource? _tips;
 
     public AllGamesWindow(IReadOnlyList<GameAchievementList> games, string shortcut)
     {
@@ -104,8 +107,12 @@ public partial class AllGamesWindow : Window
         if (game == null)
         {
             _guidesAppId = null;
+            _tipsGameName = null;
+            _tips?.Cancel();
             if (GuidesButton != null)
                 GuidesButton.Visibility = Visibility.Collapsed;
+            if (RefreshTipsButton != null)
+                RefreshTipsButton.Visibility = Visibility.Collapsed;
             DetailTitle.Text = "";
             DetailSummary.Text = "";
             Rows.ItemsSource = null;
@@ -117,16 +124,54 @@ public partial class AllGamesWindow : Window
         }
 
         _guidesAppId = game.AppId;
+        _tipsGameName = game.GameName;
         GuidesButton.Visibility = Visibility.Visible;
+        RefreshTipsButton.Visibility = Visibility.Visible;
         var visibility = SelectedVisibility();
         var rows = AchievementCatalog.Filter(game.Achievements, visibility);
         DetailTitle.Text = game.GameName;
         DetailSummary.Text = visibility == AchievementVisibility.All
             ? game.Summary
             : $"Показано {rows.Count} · {game.Summary}";
-        Rows.ItemsSource = rows.Select(row => AchievementRowView.From(row, game.GameName, game.AppId)).ToList();
+        _views = rows.Select(row => AchievementRowView.From(row, game.GameName, game.AppId)).ToList();
+        Rows.ItemsSource = _views;
+        RequestTips(force: false);
         EmptyText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         EmptyText.Text = rows.Count == 0 ? "В этом фильтре нет достижений." : "";
+    }
+
+    private void OnRefreshTipsClick(object sender, RoutedEventArgs e) => RequestTips(force: true);
+
+    private void RequestTips(bool force)
+    {
+        if (string.IsNullOrEmpty(_guidesAppId) || _views.Count == 0)
+            return;
+
+        _tips?.Cancel();
+        _tips = new CancellationTokenSource();
+        var token = _tips.Token;
+        var service = StrategeTipService.Current;
+        if (service == null || !service.Enabled)
+            return;
+
+        var appId = _guidesAppId;
+        var gameName = _tipsGameName ?? appId;
+        var views = _views;
+        foreach (var view in views)
+            view.ShowTipsLoading();
+
+        service.BeginLoad(
+            appId,
+            gameName,
+            views.Select(view => (view.ApiName, view.EnglishName)).ToList(),
+            force,
+            (apiName, tips) => Dispatcher.BeginInvoke(() =>
+            {
+                if (token.IsCancellationRequested)
+                    return;
+                views.FirstOrDefault(view => view.ApiName == apiName)?.ApplyTips(tips);
+            }),
+            token);
     }
 
     private void OnGuidesClick(object sender, RoutedEventArgs e)

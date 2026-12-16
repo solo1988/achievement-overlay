@@ -8,6 +8,7 @@ public class AchievementWatcherTests : IDisposable
 {
     private readonly string _tempDir;
     private readonly List<NewAchievementEventArgs> _events = new();
+    private readonly List<AchievementProgressEventArgs> _progress = new();
     private readonly object _eventsLock = new();
 
     public AchievementWatcherTests()
@@ -74,6 +75,7 @@ public class AchievementWatcherTests : IDisposable
         // Raised from the watcher's fire-and-forget processing tasks, so adds are serialised here;
         // assertions read after the watcher has quiesced.
         watcher.NewAchievement += (_, e) => { lock (_eventsLock) _events.Add(e); };
+        watcher.AchievementProgress += (_, e) => { lock (_eventsLock) _progress.Add(e); };
         return watcher;
     }
 
@@ -490,5 +492,88 @@ public class AchievementWatcherTests : IDisposable
         Assert.Equal("2840770", observed[0].AppId);
         Assert.NotNull(observed[0].States);
         Assert.True(AchievementMetadata.IsSelfDescribing(observed[0].States!));
+    }
+
+    [Fact]
+    public void ProcessFile_NewFolderWithFreshUnlock_Notifies()
+    {
+        using var watcher = CreateWatcher();
+        watcher.Start();
+
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var filePath = WriteAchievementsJson("2840770",
+            "{\"ACH01\": {\"earned\": true, \"earned_time\": " + now + "}}");
+        watcher.ProcessFile(filePath);
+
+        Assert.Single(_events);
+        Assert.Equal("ACH01", _events[0].AchievementName);
+    }
+
+    [Fact]
+    public void ProcessFile_NewFolderWithOldUnlocks_DoesNotNotify()
+    {
+        using var watcher = CreateWatcher();
+        watcher.Start();
+
+        var filePath = WriteAchievementsJson("2840770", """
+            {"ACH01": {"earned": true, "earned_time": 1700000000}, "ACH02": {"earned": true, "earned_time": 1700000001}}
+            """);
+        watcher.ProcessFile(filePath);
+
+        Assert.Empty(_events);
+    }
+
+    [Fact]
+    public void ProcessFile_NewFolderWithMissingTime_NotifiesWhenTheFileIsNew()
+    {
+        using var watcher = CreateWatcher();
+        watcher.Start();
+
+        var filePath = WriteAchievementsJson("2840770", """{"ACH01": {"earned": true, "earned_time": 0}}""");
+        watcher.ProcessFile(filePath);
+
+        Assert.Single(_events);
+        Assert.Equal("ACH01", _events[0].AchievementName);
+    }
+
+    [Fact]
+    public void ProcessFile_FirstProgressInNewFile_Notifies()
+    {
+        using var watcher = CreateWatcher();
+        watcher.Start();
+
+        var filePath = WriteAchievementsJson("2840770",
+            """{"GRIND": {"earned": false, "progress": 4, "max_progress": 10}}""");
+        watcher.ProcessFile(filePath);
+
+        Assert.Empty(_events);
+        Assert.Single(_progress);
+        Assert.Equal("GRIND", _progress[0].AchievementName);
+        Assert.Equal(4, _progress[0].Progress);
+        Assert.Equal(10, _progress[0].MaxProgress);
+    }
+
+    [Fact]
+    public void ProcessFile_FileThatExistedAtStart_StaysASilentBaseline()
+    {
+        var filePath = WriteAchievementsJson("2840770", """
+            {"ACH01": {"earned": true, "earned_time": 1700000000}, "GRIND": {"earned": false, "progress": 4, "max_progress": 10}}
+            """);
+
+        using var watcher = CreateWatcher();
+        watcher.Start();
+        watcher.ProcessFile(filePath);
+
+        Assert.Empty(_events);
+        Assert.Empty(_progress);
+    }
+
+    [Fact]
+    public void NearestExistingAncestor_WalksUpToADirectoryThatExists()
+    {
+        var missing = Path.Combine(_tempDir, "nope", "GSE Saves");
+
+        Assert.Equal(Path.GetFullPath(_tempDir), AchievementWatcher.NearestExistingAncestor(missing));
+        Assert.Equal(Path.Combine(_tempDir, "nope"), AchievementWatcher.NextMissingDirectory(missing, _tempDir));
     }
 }
