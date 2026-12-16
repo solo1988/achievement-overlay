@@ -43,22 +43,83 @@ public class StrategeSlugTests
 public class StrategePageTests
 {
     [Fact]
-    public void ParseTips_ReadsAuthorDateHeartsAndText()
+    public void ParseTips_PromisingSigns_ReadsAuthorDateHeartsAndText()
     {
-        var html = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", "stratege-healers-tips.html"));
+        var html = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", "stratege-promising-signs.html"));
         var tips = StrategePages.ParseTips(html);
 
-        Assert.Equal(2, tips.Count);
-        Assert.Equal("Dezganter", tips[0].Author);
-        Assert.Equal("01.11.2026 в 17:06", tips[0].Date);
-        Assert.Equal(4, tips[0].Hearts);
-        Assert.Contains("Пропускаемый трофей!", tips[0].Text);
-        Assert.Contains("новую локацию", tips[0].Text);
+        var tip = Assert.Single(tips);
+        Assert.Equal("AshJsp", tip.Author);
+        Assert.Equal("30.06.2025 в 04:51", tip.Date);
+        Assert.Equal(3, tip.Hearts);
+        Assert.Equal("Нужно нажать на крестовине \"Вниз\" и выбрать запрос о помощи в одном из разделов", tip.Text);
+        Assert.Equal("https://stratege.ru/forums/customavatars/avatar138024_2.gif", tip.AvatarUrl);
+        Assert.DoesNotContain("<", tip.Author);
+        Assert.DoesNotContain("<", tip.Text);
 
-        Assert.Equal("Sheamus74rus", tips[1].Author);
-        Assert.Equal(1, tips[1].Hearts);
-        Assert.Contains("\"Лилия Плоти\"", tips[1].Text);
-        Assert.Contains("[изображение]", tips[1].Text);
+        var reply = Assert.Single(tip.Replies);
+        Assert.Equal("danilsolovev", reply.Author);
+        Assert.Equal(2, reply.Level);
+        Assert.Equal("Также можно поставить улучшение АСАД на автоматическую поставку знаков помощи", reply.Text);
+        Assert.Contains(reply.Parts, part => part.Kind == "image" && part.Url == "https://stratege.ru/sites/all/tips/help-sign.jpg");
+        Assert.Contains(reply.Parts, part => part.Kind == "spoiler" && part.Text == "секретный порядок кнопок");
+        Assert.Equal("https://stratege.ru/sites/all/images/avatar/default/DefaultAvatar80.png", reply.AvatarUrl);
+    }
+
+    [Fact]
+    public void ParseTips_RealDefyPage_DoesNotTreatTheAvatarAsTheAuthor()
+    {
+        var html = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", "stratege-defy-destiny.html"));
+        var tips = StrategePages.ParseTips(html);
+
+        Assert.Equal("Renik", tips[0].Author);
+        Assert.Equal("01.11.2026 в 15:24", tips[0].Date);
+        Assert.Equal(4, tips[0].Hearts);
+        Assert.StartsWith("Обязательно проверяйте сообщения от Инанис", tips[0].Text);
+        Assert.Contains("avatar35445_2.gif", tips[0].AvatarUrl);
+        Assert.DoesNotContain("<", tips[0].Author);
+        Assert.DoesNotContain("<img", tips[0].Text);
+
+        Assert.Contains(tips[0].Replies, reply => reply.Author == "alex-bar90" && reply.Hearts == 1);
+    }
+
+    [Fact]
+    public void ParseTips_RealScarletPage_KeepsTheLinkAndTheLineBreak()
+    {
+        var html = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", "stratege-scarlet-wraithblade.html"));
+        var tips = StrategePages.ParseTips(html);
+
+        var tip = Assert.Single(tips);
+        Assert.Equal("Sheamus74rus", tip.Author);
+        Assert.Contains("Лилию плоти", tip.Text);
+        Assert.Contains("\n", tip.Text);
+        Assert.Contains(tip.Parts, part => part.Kind == "link" && part.Text.Contains("The Healer"));
+        var reply = Assert.Single(tip.Replies);
+        Assert.Equal("alex-bar90", reply.Author);
+        Assert.Contains("запорол себе платину", reply.Text);
+    }
+
+    [Fact]
+    public void Load_DiscardsACacheFromThePreviousSchema()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "tip-schema-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var cache = new StrategeTipCache(root);
+            File.WriteAllText(cache.PathFor("4115450"), """
+                {"Schema":0,"AppId":"4115450","Achievements":{"A":{"Status":"ok","FetchedUnix":1,"Tips":[{"Author":"<img>","Text":""}]}}}
+                """);
+
+            var loaded = cache.Load("4115450");
+
+            Assert.Empty(loaded.Achievements);
+            Assert.Equal(StrategeGameTips.CurrentSchema, loaded.Schema);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
     }
 
     [Fact]
