@@ -112,29 +112,99 @@ public static class StrategePages
 
     public static IReadOnlyList<StrategeTrophy> ParseTrophyList(string html, string platform, string gameSlug)
     {
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var list = new List<StrategeTrophy>();
-        foreach (Match match in TrophyLink.Matches(html))
+        void Add(string slug, string english, string url)
         {
-            var slug = WebUtility.UrlDecode(match.Groups["slug"].Value);
-            if (!seen.Add(slug))
-                continue;
-
-            var raw = WebUtility.HtmlDecode(match.Groups["title"].Value);
-            var english = raw.Split(" / ", 2, StringSplitOptions.None)[0].Trim();
-            if (english.Length == 0)
-                english = slug;
+            if (slug.Length == 0 || !seen.Add(slug))
+                return;
 
             list.Add(new StrategeTrophy
             {
                 EnglishName = english,
                 Slug = slug,
-                Url = $"https://stratege.ru/{platform}/trophies/{gameSlug}/spisok/{slug}"
+                Url = url
             });
+        }
+
+        // Anchor text carries "English / Russian". Some games never emit that anchor: the whole
+        // list is a gjs_tlinks map of /trophies/<game>/<list>/<slug>, and <list> is not always spisok.
+        foreach (Match match in TrophyLink.Matches(html))
+        {
+            if (!SameGame(match, platform, gameSlug))
+                continue;
+
+            var slug = WebUtility.UrlDecode(match.Groups["slug"].Value);
+            var raw = WebUtility.HtmlDecode(Regex.Replace(match.Groups["title"].Value, "<[^>]+>", ""));
+            var english = raw.Split(" / ", 2, StringSplitOptions.None)[0].Trim();
+            if (english.Length == 0)
+                english = slug;
+
+            Add(slug, english, Absolute(match.Groups["path"].Value));
+        }
+
+        foreach (Match match in TrophyPath.Matches(html))
+        {
+            if (!SameGame(match, platform, gameSlug))
+                continue;
+
+            var slug = WebUtility.UrlDecode(match.Groups["slug"].Value);
+            Add(slug, "", Absolute(match.Groups["path"].Value));
         }
 
         return list;
     }
+
+    /// <summary>
+    /// Other trophy lists linked from the game page, such as Split Fiction's «китай» list.
+    /// Sort and filter URLs carry a query and are not separate lists.
+    /// </summary>
+    public static IReadOnlyList<string> ListPages(string html, string platform, string gameSlug)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var list = new List<string>();
+        foreach (Match match in ListTab.Matches(html))
+        {
+            if (!SameGame(match, platform, gameSlug))
+                continue;
+
+            var url = Absolute(match.Groups["href"].Value);
+            if (seen.Add(url))
+                list.Add(url);
+        }
+
+        return list;
+    }
+
+    /// <summary>
+    /// Keyed by the English name and by the slug, so a gjs_tlinks entry that has no display text
+    /// still matches the achievement the slug was built from.
+    /// </summary>
+    public static Dictionary<string, StrategeTrophy> Index(IReadOnlyList<StrategeTrophy> trophies)
+    {
+        var index = new Dictionary<string, StrategeTrophy>(StringComparer.OrdinalIgnoreCase);
+        foreach (var trophy in trophies)
+        {
+            if (trophy.EnglishName.Length > 0)
+                index.TryAdd(StrategeSlug.Fold(trophy.EnglishName), trophy);
+            index.TryAdd(trophy.Slug, trophy);
+        }
+
+        return index;
+    }
+
+    public static bool TryFind(IReadOnlyDictionary<string, StrategeTrophy> index, string englishName, out StrategeTrophy? trophy)
+    {
+        if (index.TryGetValue(StrategeSlug.Fold(englishName), out trophy))
+            return true;
+
+        var slug = StrategeSlug.FromDisplayName(englishName);
+        return slug.Length > 0 && index.TryGetValue(slug, out trophy);
+    }
+
+    private static bool SameGame(Match match, string platform, string gameSlug)
+        => match.Groups["platform"].Value.Equals(platform, StringComparison.OrdinalIgnoreCase)
+            && match.Groups["game"].Value.Equals(gameSlug, StringComparison.OrdinalIgnoreCase);
 
     public static IReadOnlyList<StrategeTip> ParseTips(string html)
     {
@@ -497,7 +567,15 @@ public static class StrategePages
     }
 
     private static readonly Regex TitleTag = new(@"<title[^>]*>(.*?)</title>", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled);
-    private static readonly Regex TrophyLink = new(@"<a[^>]+href=""[^""]*/trophies/[^/""]+/spisok/(?<slug>[^""?#]+)""[^>]*>(?<title>.*?)</a>", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled);
+    private static readonly Regex TrophyLink = new(
+        @"<a[^>]+href=""(?:https?://stratege\.ru)?(?<path>/(?<platform>[a-z0-9\-]+)/trophies/(?<game>[^/""]+)/(?<list>[^/""]+)/(?<slug>[^/""?#]+))""[^>]*>(?<title>.*?)</a>",
+        RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled);
+    private static readonly Regex TrophyPath = new(
+        @"(?<path>/(?<platform>[a-z0-9\-]+)/trophies/(?<game>[^/""]+)/(?<list>[^/""]+)/(?<slug>[^/""?#]+))",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex ListTab = new(
+        @"href=""(?<href>/(?<platform>[a-z0-9\-]+)/games/(?<game>[^/""]+)/trophies/(?<alias>[^/""?#]+))""",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex AuthorLink = new(@"<a[^>]+href=""/users/[^""]+""[^>]*>(.*?)</a>", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled);
     private static readonly Regex DateText = new(@"(\d{2}\.\d{2}\.\d{4}\s+в\s+\d{2}:\d{2})", RegexOptions.Compiled);
     private static readonly Regex Hearts = new(@"tshlsunqel_header_hearts_box""[^>]*>(\d+)\s*</div>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -665,7 +743,8 @@ public sealed class StrategeTipService : IDisposable
         _http = handler == null
             ? new HttpClient(new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All })
             : new HttpClient(handler);
-        _http.Timeout = TimeSpan.FromSeconds(30);
+        // A full trophy page can take the better part of a minute. 30s was cutting those off.
+        _http.Timeout = TimeSpan.FromSeconds(90);
         _http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", StrategePages.UserAgent);
         _http.DefaultRequestHeaders.Accept.ParseAdd("text/html");
     }
@@ -795,17 +874,14 @@ public sealed class StrategeTipService : IDisposable
             return;
         }
 
-        var (platform, listHtml) = await ResolvePlatformAsync(slug, job.GameName, _lifetime.Token).ConfigureAwait(false);
-        if (platform == null || listHtml == null)
+        var (platform, trophies) = await ResolvePlatformAsync(slug, job.GameName, _lifetime.Token).ConfigureAwait(false);
+        if (platform == null || trophies == null)
         {
             StoreMissing(job, pending, slug, null);
             return;
         }
 
-        var trophies = StrategePages.ParseTrophyList(listHtml, platform, slug);
-        var byName = new Dictionary<string, StrategeTrophy>(StringComparer.OrdinalIgnoreCase);
-        foreach (var trophy in trophies)
-            byName.TryAdd(StrategeSlug.Fold(trophy.EnglishName), trophy);
+        var byName = StrategePages.Index(trophies);
 
         foreach (var achievement in pending)
         {
@@ -904,37 +980,93 @@ public sealed class StrategeTipService : IDisposable
         public bool Running { get; set; } = true;
     }
 
-    private async Task<(string? Platform, string? ListHtml)> ResolvePlatformAsync(string slug, string gameName, CancellationToken cancellationToken)
+    private async Task<(string? Platform, IReadOnlyList<StrategeTrophy>? Trophies)> ResolvePlatformAsync(string slug, string gameName, CancellationToken cancellationToken)
     {
         foreach (var platform in StrategePages.PlatformOrder)
         {
-            var page = await GetAsync(StrategePages.GamePage(platform, slug), cancellationToken).ConfigureAwait(false);
+            var gameUrl = StrategePages.GamePage(platform, slug);
+            var page = await GetAsync(gameUrl, cancellationToken).ConfigureAwait(false);
             if (page == null || !StrategePages.IsGamePage(page, gameName))
             {
                 Logger.Info($"Stratege {platform} has no page for '{gameName}' ({slug}).");
                 continue;
             }
 
-            var list = await GetAsync(StrategePages.TrophyList(platform, slug), cancellationToken).ConfigureAwait(false);
-            if (list == null)
-                continue;
+            var trophies = new List<StrategeTrophy>();
+            var listUrl = StrategePages.TrophyList(platform, slug);
+            var list = await GetAsync(listUrl, cancellationToken).ConfigureAwait(false);
+            if (list != null)
+                await AbsorbList(trophies, listUrl, list, platform, slug, cancellationToken).ConfigureAwait(false);
 
-            Logger.Info($"Stratege tips: {gameName} on {platform} ({slug}).");
-            return (platform, list);
+            var used = listUrl;
+            if (trophies.Count == 0)
+            {
+                Logger.Info($"Stratege list {listUrl} yielded no trophies for '{gameName}'.");
+                used = gameUrl;
+                await AbsorbList(trophies, gameUrl, page, platform, slug, cancellationToken).ConfigureAwait(false);
+                foreach (var extra in StrategePages.ListPages(page, platform, slug))
+                {
+                    var extraHtml = await GetAsync(extra, cancellationToken).ConfigureAwait(false);
+                    if (extraHtml == null)
+                        continue;
+
+                    var before = trophies.Count;
+                    await AbsorbList(trophies, extra, extraHtml, platform, slug, cancellationToken).ConfigureAwait(false);
+                    Logger.Info($"Stratege list {extra} added {trophies.Count - before} trophies.");
+                }
+            }
+
+            Logger.Info($"Stratege tips: {gameName} on {platform} ({slug}) from {used} ({trophies.Count} trophies).");
+            return (platform, trophies);
         }
 
         return (null, null);
+    }
+
+    private async Task AbsorbList(
+        List<StrategeTrophy> trophies,
+        string url,
+        string html,
+        string platform,
+        string gameSlug,
+        CancellationToken cancellationToken)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var pageUrl = url;
+        var pageHtml = html;
+        for (var page = 0; page < 20; page++)
+        {
+            if (!seen.Add(pageUrl))
+                break;
+
+            Logger.Info($"Stratege list page {pageUrl}");
+            foreach (var trophy in StrategePages.ParseTrophyList(pageHtml, platform, gameSlug))
+            {
+                if (trophies.All(existing => !existing.Slug.Equals(trophy.Slug, StringComparison.OrdinalIgnoreCase)))
+                    trophies.Add(trophy);
+            }
+
+            var next = StrategePages.NextTipsPage(pageHtml, new Uri(pageUrl));
+            if (next == null)
+                break;
+
+            var fetched = await GetAsync(next, cancellationToken).ConfigureAwait(false);
+            if (fetched == null)
+                break;
+
+            pageUrl = next;
+            pageHtml = fetched;
+        }
     }
 
     private async Task<StrategeAchievementTips> LoadOneAsync(
         string platform,
         string gameSlug,
         string englishName,
-        Dictionary<string, StrategeTrophy> byName,
+        IReadOnlyDictionary<string, StrategeTrophy> byName,
         CancellationToken cancellationToken)
     {
-        var folded = StrategeSlug.Fold(englishName);
-        if (!byName.TryGetValue(folded, out var trophy))
+        if (!StrategePages.TryFind(byName, englishName, out var trophy) || trophy == null)
         {
             var guessed = StrategeSlug.FromDisplayName(englishName);
             trophy = new StrategeTrophy
