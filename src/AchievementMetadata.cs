@@ -124,6 +124,13 @@ public sealed class AchievementDefinition
     [JsonPropertyName("icon_gray")]
     public string? IconGrayUnderscore { get; set; }
 
+    /// <summary>
+    /// The English display name, stored beside the language object so a YouTube search still has it
+    /// after the game folder is gone. Empty when this entry was not written by the cache.
+    /// </summary>
+    [JsonPropertyName("englishName")]
+    public string? EnglishName { get; set; }
+
     public string? LockedIconRelative =>
         !string.IsNullOrEmpty(IconGray) ? IconGray
         : !string.IsNullOrEmpty(IconGrayUnderscore) ? IconGrayUnderscore
@@ -306,6 +313,52 @@ public static class AchievementMetadata
     /// Resolves display text from a JsonElement that may be a plain string or a
     /// multi-language object. Falls back to english, then first available value.
     /// </summary>
+    /// <summary>
+    /// The name a YouTube search should use. An object contributes only its <c>english</c> value —
+    /// the language the lists are showing is not the one a search is written in. A plain string has
+    /// no language key (that is how GBE writes the Steam default), so it is used as-is. Anything
+    /// else, including a language object with no english, is the achievement's api name.
+    /// </summary>
+    public static string EnglishDisplayName(AchievementDefinition? definition, string apiName)
+    {
+        if (!string.IsNullOrWhiteSpace(definition?.EnglishName))
+            return definition.EnglishName.Trim();
+
+        var english = TextInLanguage(definition?.DisplayName, "english");
+        if (!string.IsNullOrWhiteSpace(english))
+            return english;
+
+        if (definition?.DisplayName?.ValueKind == JsonValueKind.String)
+        {
+            var plain = definition.DisplayName.Value.GetString();
+            if (!string.IsNullOrWhiteSpace(plain))
+                return plain.Trim();
+        }
+
+        return string.IsNullOrWhiteSpace(apiName) ? "" : apiName;
+    }
+
+    /// <summary>The non-empty value of one language key, or "" when the text is not that language.</summary>
+    public static string TextInLanguage(JsonElement? element, string language)
+    {
+        if (element?.ValueKind != JsonValueKind.Object || string.IsNullOrEmpty(language))
+            return "";
+
+        foreach (var property in element.Value.EnumerateObject())
+        {
+            if (property.Value.ValueKind != JsonValueKind.String
+                || property.NameEquals(TokenKey)
+                || !string.Equals(property.Name, language, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            var text = property.Value.GetString();
+            if (!string.IsNullOrWhiteSpace(text))
+                return text.Trim();
+        }
+
+        return "";
+    }
+
     public static string GetDisplayText(JsonElement? element, string language)
     {
         if (element == null || element.Value.ValueKind == JsonValueKind.Undefined
@@ -597,7 +650,10 @@ public static class AchievementMetadata
             // Only the schema can supply an icon: writers that inline their text ship none, and the
             // GSE Saves folder is never probed for images. The gray file is the locked picture.
             IconPath = definition != null ? ResolveIconPath(definition, metadataDir) : null,
-            IconGrayPath = definition != null ? ResolveGrayIconPath(definition, metadataDir) : null
+            IconGrayPath = definition != null ? ResolveGrayIconPath(definition, metadataDir) : null,
+            EnglishName = definition != null
+                ? EnglishDisplayName(definition, achievementName)
+                : FirstNonEmpty(TextInLanguage(inline?.DisplayName, "english"), achievementName)
         };
     }
 
@@ -649,4 +705,5 @@ public sealed class ResolvedAchievement
     public required string Description { get; init; }
     public string? IconPath { get; init; }
     public string? IconGrayPath { get; init; }
+    public string EnglishName { get; init; } = "";
 }

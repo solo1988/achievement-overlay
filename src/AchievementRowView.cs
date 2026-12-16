@@ -22,7 +22,6 @@ public sealed class AchievementRowView
     public Visibility DescriptionVisibility { get; init; }
     public Visibility DetailVisibility { get; init; }
     public required string YouTubeUrl { get; init; }
-    public required string GuidesUrl { get; init; }
 
     public static AchievementRowView From(AchievementRow row, string gameName, string appId)
     {
@@ -46,8 +45,11 @@ public sealed class AchievementRowView
             Earned = row.Earned,
             IconOpacity = row.Earned || hasGray ? 1 : 0.45,
             Icon = LoadIcon(iconPath),
-            YouTubeUrl = AchievementLinks.YouTube(string.IsNullOrWhiteSpace(gameName) ? appId : gameName, name),
-            GuidesUrl = AchievementLinks.SteamGuides(appId, name)
+            // The search is always the English name. The name drawn on the row follows the
+            // configured language, and a Russian title searches for the wrong videos.
+            YouTubeUrl = AchievementLinks.YouTube(
+                string.IsNullOrWhiteSpace(gameName) ? appId : gameName,
+                string.IsNullOrWhiteSpace(row.EnglishName) ? row.ApiName : row.EnglishName)
         };
     }
 

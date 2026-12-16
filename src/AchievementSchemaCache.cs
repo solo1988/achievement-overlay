@@ -80,6 +80,7 @@ public sealed class AchievementSchemaCache
                     Name = definition.Name,
                     DisplayName = definition.DisplayName,
                     Description = definition.Description,
+                    EnglishName = AchievementMetadata.EnglishDisplayName(definition, definition.Name),
                     Icon = CopyIcon(metadataDir, definition.Icon, iconsDir, definition.Name, gray: false),
                     IconGray = CopyIcon(metadataDir, definition.LockedIconRelative, iconsDir, definition.Name, gray: true)
                 });

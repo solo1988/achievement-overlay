@@ -14,9 +14,9 @@ A Windows background app that sits in the system tray. The emulator records ever
 - **Adjustable popup** — set its position, width, background colour, opacity and font, with a **Show me** preview. Text colours are worked out from the background you pick, so a light popup flips to dark text rather than becoming unreadable
 - **Recent achievements** — press Ctrl+Shift+H to review the last few unlocks, and to check the overlay is alive
 - **Current game** — press Ctrl+Shift+J for the full achievement list of the game that is running: icon, name, description, obtained or not, unlock date, and progress (current/max) where the file has it
-- **All games** — press Ctrl+Shift+G, or use the tray menu, for every tracked game with an obtained count and the same per-achievement detail. Filter by game name, or show only obtained or not obtained achievements. Each row has the achievement's icon (the gray one while it is locked) and buttons that search YouTube and that game's Steam guides
+- **All games** — press Ctrl+Shift+G, or use the tray menu, for every tracked game with an obtained count and the same per-achievement detail. Filter by game name, or show only obtained or not obtained achievements. Each row has the achievement's icon (the gray one while it is locked) and a button that searches YouTube for the English achievement name. Each game has one «Руководства Steam» button
 - **Kept after the game is gone** — the first time a game's `steam_settings` is read, its names, descriptions and both icons are copied to `cache/<appid>/` next to the app. Lists and popups use that copy when the game folder is no longer there
-- **Screenshot on unlock** — a full unlock saves a PNG of the monitor the game is on, including the popup, under `Screenshots/`. Progress updates are not captured, and achievements already unlocked at startup are not either. Turn it off under Settings → Notifications, «Скриншот при получении ачивки»; an empty folder means `Screenshots` next to the app
+- **Screenshot on unlock** — a full unlock saves a PNG of the monitor the popup is on under `Screenshots/<appid>/`. With no game window, that is the primary monitor. Progress updates are not captured, and achievements already unlocked at startup are not either. Turn it off under Settings → Notifications, «Скриншот при получении ачивки»; an empty folder means `Screenshots` next to the app
 - **Send unlocks** — optionally POST each new unlock to a server you name. The popup does not wait on the request; a failure is retried and kept until the server accepts it, and the same achievement is not sent twice
 - **Add game wizard** — generates a game's achievement metadata from the Steam Web API, filling in hidden descriptions from SteamDB
 - **Automatic game detection** — scans the folders you name for games carrying achievement metadata
@@ -43,9 +43,9 @@ The current-game list prefers the game in front. If that window is not a tracked
 
 Both list windows are in Russian. A game is titled with the name Steam publishes for its appid (cached in `game-names.json` after the first lookup, so a later open works offline); if the store cannot be reached, the folder name is used. Games are ordered by the newest unlock, and games with nothing earned yet sit at the end.
 
-Each achievement has two buttons. The play button searches YouTube for `{game name} {achievement name} achievement`. «Руководства Steam» opens `steamcommunity.com/app/{appid}/guides` searched for that achievement's display name.
+Each achievement has a play button. It searches YouTube for `{game name} {english achievement name} achievement` — the English name, even when the row itself is in another language. «Руководства Steam» is one button per game, in the header, and opens `steamcommunity.com/app/{appid}/guides/` with no search.
 
-The cache lives next to the executable: `cache/<appid>/achievements.json` and `cache/<appid>/icons/`. Screenshots are `Screenshots/<game name>/<yyyy-MM-dd_HH-mm-ss>_<achievement name>.png`, in the folder from Settings or in `Screenshots` next to the executable when that folder is left empty.
+The cache lives next to the executable: `cache/<appid>/achievements.json` (including the English name) and `cache/<appid>/icons/`. Screenshots are `Screenshots/<appid>/<yyyy-MM-dd_HH-mm-ss>_<achievement name>.png`, in the folder from Settings or in `Screenshots` next to the executable when that folder is left empty.
 
 ## Sending unlocks
 

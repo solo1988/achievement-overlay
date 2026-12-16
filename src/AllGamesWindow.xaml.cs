@@ -14,6 +14,7 @@ public partial class AllGamesWindow : Window
     private List<GameAchievementList> _games;
     private bool _refreshing;
     private bool _closing;
+    private string? _guidesAppId;
 
     public AllGamesWindow(IReadOnlyList<GameAchievementList> games, string shortcut)
     {
@@ -102,6 +103,9 @@ public partial class AllGamesWindow : Window
     {
         if (game == null)
         {
+            _guidesAppId = null;
+            if (GuidesButton != null)
+                GuidesButton.Visibility = Visibility.Collapsed;
             DetailTitle.Text = "";
             DetailSummary.Text = "";
             Rows.ItemsSource = null;
@@ -112,6 +116,8 @@ public partial class AllGamesWindow : Window
             return;
         }
 
+        _guidesAppId = game.AppId;
+        GuidesButton.Visibility = Visibility.Visible;
         var visibility = SelectedVisibility();
         var rows = AchievementCatalog.Filter(game.Achievements, visibility);
         DetailTitle.Text = game.GameName;
@@ -121,6 +127,12 @@ public partial class AllGamesWindow : Window
         Rows.ItemsSource = rows.Select(row => AchievementRowView.From(row, game.GameName, game.AppId)).ToList();
         EmptyText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         EmptyText.Text = rows.Count == 0 ? "В этом фильтре нет достижений." : "";
+    }
+
+    private void OnGuidesClick(object sender, RoutedEventArgs e)
+    {
+        if (!string.IsNullOrEmpty(_guidesAppId))
+            AchievementLinks.Open(AchievementLinks.SteamGuides(_guidesAppId));
     }
 
     private void OnCloseClick(object sender, RoutedEventArgs e) => RequestClose();

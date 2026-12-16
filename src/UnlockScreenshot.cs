@@ -1,13 +1,15 @@
+using System.ComponentModel;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Globalization;
 using System.IO;
+using System.Runtime.InteropServices;
 
 namespace AchievementOverlay;
 
 /// <summary>
-/// A PNG of the monitor the game is on, taken once an achievement is fully obtained. Progress
-/// ticks are not unlocks, and an achievement already on disk at startup is not one either.
+/// A PNG of one monitor, taken once an achievement is fully obtained. Progress ticks are not
+/// unlocks, and an achievement already on disk at startup is not one either.
 /// </summary>
 public static class UnlockScreenshot
 {
@@ -16,6 +18,10 @@ public static class UnlockScreenshot
     /// </summary>
     public static readonly TimeSpan DelayAfterPopup = TimeSpan.FromMilliseconds(400);
 
+    private const int SrcCopy = 0x00CC0020;
+    private const int CaptureBlt = 0x40000000;
+    private const uint RenderFullContent = 2;
+
     /// <summary>
     /// True only for the transition that makes an achievement earned. A progress increase leaves
     /// <paramref name="nowEarned"/> false, and the baseline recorded at startup is already earned.
@@ -23,9 +29,14 @@ public static class UnlockScreenshot
     public static bool ShouldCapture(bool alreadyRecordedAsEarned, bool nowEarned)
         => nowEarned && !alreadyRecordedAsEarned;
 
-    public static string FilePath(string root, string gameName, string achievementName, DateTime localTime)
+    /// <summary>
+    /// <c>Screenshots/&lt;appid&gt;/&lt;stamp&gt;_&lt;achievement&gt;.png</c>. The folder is the appid,
+    /// not the game's title — two installs of one name must not share a directory, and a title
+    /// that changes language must not start a second one.
+    /// </summary>
+    public static string FilePath(string root, string appId, string achievementName, DateTime localTime)
     {
-        var folder = Path.Combine(root, Sanitize(gameName, "game"));
+        var folder = Path.Combine(root, Sanitize(appId, "game"));
         var stamp = localTime.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture);
         return Path.Combine(folder, $"{stamp}_{Sanitize(achievementName, "achievement")}.png");
     }
@@ -50,6 +61,19 @@ public static class UnlockScreenshot
         return text.Length == 0 ? fallback : text;
     }
 
+    /// <summary>
+    /// The monitor to capture. An empty foreground (no game window, or no window at all) is the
+    /// primary monitor, which is also where the popup lands in that case.
+    /// </summary>
+    public static Rectangle CaptureBounds(Rectangle? foregroundOrPopup, Rectangle primary)
+    {
+        if (foregroundOrPopup is { Width: > 0, Height: > 0 } chosen)
+            return chosen;
+        if (primary.Width > 0 && primary.Height > 0)
+            return primary;
+        return new Rectangle(0, 0, 800, 600);
+    }
+
     /// <summary>The monitor whose bounds contain the window's centre, or the primary one.</summary>
     public static Rectangle MonitorContaining(Rectangle window, IReadOnlyList<Rectangle> monitors, Rectangle primary)
     {
@@ -69,31 +93,178 @@ public static class UnlockScreenshot
 
     private static readonly object SaveGate = new();
 
-    public static void Save(string path, Rectangle bounds)
+    /// <summary>
+    /// Writes a PNG of <paramref name="bounds"/>. Returns the path actually written.
+    /// <paramref name="popupHwnd"/> is composited on top when the desktop copy cannot see a layered
+    /// window. Failures are thrown so the caller can log them; the directory is created only as
+    /// part of that write.
+    /// </summary>
+    public static string Save(string path, Rectangle bounds, IntPtr popupHwnd = default)
     {
         if (bounds.Width <= 0 || bounds.Height <= 0)
-            throw new ArgumentException("The monitor has no area to capture.");
+            throw new ArgumentException($"The monitor has no area to capture ({bounds.Width}x{bounds.Height}).");
 
         var directory = Path.GetDirectoryName(path);
         if (!string.IsNullOrEmpty(directory))
             Directory.CreateDirectory(directory);
 
-        // Two unlocks in the same second would otherwise write the same path.
         lock (SaveGate)
         {
             path = Available(path);
-            using var bitmap = new Bitmap(bounds.Width, bounds.Height);
-            using (var graphics = Graphics.FromImage(bitmap))
+            using var bitmap = Capture(bounds, popupHwnd);
+            bitmap.Save(path, ImageFormat.Png);
+            return path;
+        }
+    }
+
+    /// <summary>
+    /// Copies the screen. <c>CAPTUREBLT</c> is what includes the popup — it is a layered window —
+    /// but on a per-monitor DPI process that call returns "The handle is invalid" and used to be
+    /// the whole capture, so the folder was created and the file never was. A failed or blank
+    /// layered copy is retried without the flag, and the popup is drawn on top from its own window.
+    /// </summary>
+    private static Bitmap Capture(Rectangle bounds, IntPtr popupHwnd)
+    {
+        var screen = GetDC(IntPtr.Zero);
+        if (screen == IntPtr.Zero)
+            throw new Win32Exception("GetDC(NULL) failed.");
+
+        var memory = IntPtr.Zero;
+        var bitmap = IntPtr.Zero;
+        var previous = IntPtr.Zero;
+        try
+        {
+            memory = CreateCompatibleDC(screen);
+            if (memory == IntPtr.Zero)
+                throw new Win32Exception("CreateCompatibleDC failed.");
+
+            bitmap = CreateCompatibleBitmap(screen, bounds.Width, bounds.Height);
+            if (bitmap == IntPtr.Zero)
+                throw new Win32Exception("CreateCompatibleBitmap failed.");
+
+            previous = SelectObject(memory, bitmap);
+
+            var layered = BitBlt(
+                memory, 0, 0, bounds.Width, bounds.Height,
+                screen, bounds.Left, bounds.Top, SrcCopy | CaptureBlt);
+            if (!layered)
             {
-                // CaptureBlt is what includes a layered window. The popup is one (AllowsTransparency),
-                // and a plain copy leaves it out of the picture it is supposed to be in.
-                graphics.CopyFromScreen(
-                    bounds.Left, bounds.Top, 0, 0, bounds.Size,
-                    CopyPixelOperation.SourceCopy | CopyPixelOperation.CaptureBlt);
+                var error = new Win32Exception();
+                Logger.Warn($"Screen capture including layered windows failed ({error.NativeErrorCode}: {error.Message}). Capturing the desktop without them.");
+            }
+            else
+            {
+                // The bitmap has to leave the DC before it can be read. A failed CAPTUREBLT leaves
+                // nothing worth reading — that is the call that used to abort the whole save.
+                SelectObject(memory, previous);
+                previous = IntPtr.Zero;
+                var probed = CopyBitmap(bitmap);
+                if (!IsBlank(probed))
+                    return probed;
+
+                probed.Dispose();
+                Logger.Warn("Layered screen capture was blank. Capturing the desktop without layered windows.");
+                previous = SelectObject(memory, bitmap);
             }
 
-            bitmap.Save(path, ImageFormat.Png);
+            if (!BitBlt(memory, 0, 0, bounds.Width, bounds.Height, screen, bounds.Left, bounds.Top, SrcCopy))
+                throw new Win32Exception();
+            if (popupHwnd != IntPtr.Zero)
+                DrawPopup(memory, bounds, popupHwnd);
+
+            SelectObject(memory, previous);
+            previous = IntPtr.Zero;
+            return CopyBitmap(bitmap);
         }
+        finally
+        {
+            if (previous != IntPtr.Zero && memory != IntPtr.Zero)
+                SelectObject(memory, previous);
+            if (bitmap != IntPtr.Zero)
+                DeleteObject(bitmap);
+            if (memory != IntPtr.Zero)
+                DeleteDC(memory);
+            ReleaseDC(IntPtr.Zero, screen);
+        }
+    }
+
+    private static void DrawPopup(IntPtr destination, Rectangle screen, IntPtr hwnd)
+    {
+        if (!GetWindowRect(hwnd, out var rect))
+        {
+            Logger.Warn($"Could not read the popup rectangle: {new Win32Exception().Message}");
+            return;
+        }
+
+        var width = rect.Right - rect.Left;
+        var height = rect.Bottom - rect.Top;
+        if (width <= 0 || height <= 0)
+        {
+            Logger.Warn("The popup has no area to draw into the screenshot.");
+            return;
+        }
+
+        var memory = CreateCompatibleDC(destination);
+        var bitmap = CreateCompatibleBitmap(destination, width, height);
+        var previous = SelectObject(memory, bitmap);
+        try
+        {
+            if (memory == IntPtr.Zero || bitmap == IntPtr.Zero || !PrintWindow(hwnd, memory, RenderFullContent))
+            {
+                Logger.Warn($"Could not copy the popup into the screenshot: {new Win32Exception().Message}");
+                return;
+            }
+
+            var x = rect.Left - screen.Left;
+            var y = rect.Top - screen.Top;
+            if (!BitBlt(destination, x, y, width, height, memory, 0, 0, SrcCopy))
+                Logger.Warn($"Could not composite the popup: {new Win32Exception().Message}");
+        }
+        finally
+        {
+            if (previous != IntPtr.Zero)
+                SelectObject(memory, previous);
+            if (bitmap != IntPtr.Zero)
+                DeleteObject(bitmap);
+            if (memory != IntPtr.Zero)
+                DeleteDC(memory);
+        }
+    }
+
+    private static Bitmap CopyBitmap(IntPtr hbitmap)
+    {
+        // FromHbitmap keeps the GDI handle. Copy the pixels out before that handle is deleted.
+        using var raw = Image.FromHbitmap(hbitmap);
+        var copy = new Bitmap(raw.Width, raw.Height, PixelFormat.Format32bppArgb);
+        using (var graphics = Graphics.FromImage(copy))
+            graphics.DrawImage(raw, 0, 0, raw.Width, raw.Height);
+        return copy;
+    }
+
+    /// <summary>
+    /// A failed layered capture is a solid black bitmap. A real desktop is not black in every corner.
+    /// </summary>
+    private static bool IsBlank(Image image)
+    {
+        using var bitmap = new Bitmap(image);
+        var samples = new[]
+        {
+            new Point(bitmap.Width / 2, bitmap.Height / 2),
+            new Point(Math.Min(8, bitmap.Width - 1), Math.Min(8, bitmap.Height - 1)),
+            new Point(Math.Max(0, bitmap.Width - 9), Math.Min(8, bitmap.Height - 1)),
+            new Point(Math.Min(8, bitmap.Width - 1), Math.Max(0, bitmap.Height - 9)),
+            new Point(Math.Max(0, bitmap.Width - 9), Math.Max(0, bitmap.Height - 9))
+        };
+        foreach (var point in samples)
+        {
+            if (point.X < 0 || point.Y < 0)
+                continue;
+            var color = bitmap.GetPixel(point.X, point.Y);
+            if (color.R != 0 || color.G != 0 || color.B != 0)
+                return false;
+        }
+
+        return true;
     }
 
     private static string Available(string path)
@@ -112,5 +283,44 @@ public static class UnlockScreenshot
         }
 
         return path;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetDC(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    private static extern int ReleaseDC(IntPtr hwnd, IntPtr hdc);
+
+    [DllImport("gdi32.dll", SetLastError = true)]
+    private static extern bool BitBlt(IntPtr hdcDest, int x, int y, int width, int height, IntPtr hdcSrc, int xSrc, int ySrc, int rop);
+
+    [DllImport("gdi32.dll", SetLastError = true)]
+    private static extern IntPtr CreateCompatibleDC(IntPtr hdc);
+
+    [DllImport("gdi32.dll", SetLastError = true)]
+    private static extern IntPtr CreateCompatibleBitmap(IntPtr hdc, int width, int height);
+
+    [DllImport("gdi32.dll")]
+    private static extern IntPtr SelectObject(IntPtr hdc, IntPtr obj);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool DeleteObject(IntPtr obj);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool DeleteDC(IntPtr hdc);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool PrintWindow(IntPtr hwnd, IntPtr hdc, uint flags);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
     }
 }
