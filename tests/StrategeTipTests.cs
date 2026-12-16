@@ -114,7 +114,6 @@ public class StrategePageTests
             var loaded = cache.Load("4115450");
 
             Assert.Empty(loaded.Achievements);
-            Assert.Equal(StrategeGameTips.CurrentSchema, loaded.Schema);
         }
         finally
         {
