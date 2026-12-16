@@ -27,6 +27,8 @@
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
                     <Button x:Name="GuidesButton" Content="Руководства Steam" Padding="10,4" Margin="16,0,8,0"
                             Visibility="Collapsed" Click="OnGuidesClick" />
+                    <Button x:Name="RefreshTipsButton" Content="Обновить подсказки" Padding="10,4" Margin="0,0,8,0"
+                            Visibility="Collapsed" Click="OnRefreshTipsClick" />
                     <Button Content="Закрыть" MinWidth="90" Click="OnCloseClick" />
                 </StackPanel>
                 <StackPanel>

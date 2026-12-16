@@ -1,0 +1,193 @@
+{
+  "game": "Phantom Blade Zero",
+  "steamAppId": "4115450",
+  "strategePlatform": "ps5",
+  "gameSlug": "phantom_blade_zero",
+  "gamePage": "https://stratege.ru/ps5/games/phantom_blade_zero/trophies",
+  "listEndpoint": "https://stratege.ru/ps5/games/phantom_blade_zero/trophies/spisok?nax=1&sort=1",
+  "steamAchievements": 66,
+  "strategeTrophies": 36,
+  "note": "PS5 list is 36 trophies. Steam has 66 achievements; the other 30 have no PS5 trophy. PC URL for this slug is the generic games catalog, not this game.",
+  "rows": [
+    {
+      "english": "Defy Destiny",
+      "slug": "defy_destiny",
+      "url": "https://stratege.ru/ps5/trophies/phantom_blade_zero/spisok/defy_destiny"
+    },
+    {
+      "english": "The Heart's Journey",
+      "slug": "the_hearts_journey",
+      "url": "https://stratege.ru/ps5/trophies/phantom_blade_zero/spisok/the_hearts_journey"
+    },
+    {
+      "english": "With Heart and Blood",
+      "slug": "with_heart_and_blood",
+      "url": "https://stratege.ru/ps5/trophies/phantom_blade_zero/spisok/with_heart_and_blood"
+    },
+    {
+      "english": "The Axe's Grudge",
+      "slug": "the_axes_grudge",
+      "url": "https://stratege.ru/ps5/trophies/phantom_blade_zero/spisok/the_axes_grudge"
+    },
+    {
+      "english": "Scarlet Wraithblade",
+      "slug": "scarlet_wraithblade",
+      "url": "https://stratege.ru/ps5/trophies/phantom_blade_zero/spisok/scarlet_wraithblade"
+    },
+    {
+      "english": "The Hunt",
+      "slug": "the_hunt",
+      "url": "https://stratege.ru/ps5/trophies/phantom_blade_zero/spisok/the_hunt"
+    },
+    {
+      "english": "A Thousand Cups Drained",
+      "slug": "a_thousand_cups_drained",
+      "url": "https://stratege.ru/ps5/trophies/phantom_blade_zero/spisok/a_thousand_cups_drained"
+    },
+    {
+      "english": "The Shattered Mirror",
+      "slug": "the_shattered_mirror",
+      "url": "https://stratege.ru/ps5/trophies/phantom_blade_zero/spisok/the_shattered_mirror"
+    },
+    {
+      "english": "Will We Meet Again?",
+      "slug": "will_we_meet_again_vopros",
+      "url": "https://stratege.ru/ps5/trophies/phantom_blade_zero/spisok/will_we_meet_again_vopros"
+    },
+    {
+      "english": "The Lion's Spirit Lives On",
+      "slug": "the_lions_spirit_lives_on",
+      "url": "https://stratege.ru/ps5/trophies/phantom_blade_zero/spisok/the_lions_spirit_lives_on"
+    },
+    {
+      "english": "Sword Against the Seven-Stars",
+      "slug": "sword_against_the_seven-stars",
+      "url": "https://stratege.ru/ps5/trophies/phantom_blade_zero/spisok/sword_against_the_seven-stars"
+    },
+    {
+      "english": "Crossroads of Blood",
+      "slug": "crossroads_of_blood",
+      "url": "https://stratege.ru/ps5/trophies/phantom_blade_zero/spisok/crossroads_of_blood"
+    },
+    {
+      "english": "Nothing Goes to Waste",
+      "slug": "nothing_goes_to_waste",
+      "url": "https://stratege.ru/ps5/trophies/phantom_blade_zero/spisok/nothing_goes_to_waste"
+    },
+    {
+      "english": "All Return to Dust",
+      "slug": "all_return_to_dust",
+      "url": "https://stratege.ru/ps5/trophies/phantom_blade_zero/spisok/all_return_to_dust"
+    },
+    {
+      "english": "The White Shadow",
+      "slug": "the_white_shadow",
+      "url": "https://stratege.ru/ps5/trophies/phantom_blade_zero/spisok/the_white_shadow"
+    },
+    {
+      "english": "Saw It Through",
+      "slug": "saw_it_through",
+      "url": "https://stratege.ru/ps5/trophies/phantom_blade_zero/spisok/saw_it_through"
+    },
+    {
+      "english": "All Dreams Must End",
+      "slug": "all_dreams_must_end",
+      "url": "https://stratege.ru/ps5/trophies/phantom_blade_zero/spisok/all_dreams_must_end"
+    },
+    {
+      "english": "Master of the Misty Waters",
+      "slug": "master_of_the_misty_waters",
+      "url": "https://stratege.ru/ps5/trophies/phantom_blade_zero/spisok/master_of_the_misty_waters"
+    },
+    {
+      "english": "The Four Freed",
+      "slug": "the_four_freed",
+      "url": "https://stratege.ru/ps5/trophies/phantom_blade_zero/spisok/the_four_freed"
+    },
+    {
+      "english": "The Two Blade Masters",
+      "slug": "the_two_blade_masters",
+      "url": "https://stratege.ru/ps5/trophies/phantom_blade_zero/spisok/the_two_blade_masters"
+    },
+    {
+      "english": "Three Wardens Fall",
+      "slug": "three_wardens_fall",
+      "url": "https://stratege.ru/ps5/trophies/phantom_blade_zero/spisok/three_wardens_fall"
+    },
+    {
+      "english": "Forbidden Arts Beneath the Lake",
+      "slug": "forbidden_arts_beneath_the_lake",
+      "url": "https://stratege.ru/ps5/trophies/phantom_blade_zero/spisok/forbidden_arts_beneath_the_lake"
+    },
+    {
+      "english": "Phantom and Blade",
+      "slug": "phantom_and_blade",
+      "url": "https://stratege.ru/ps5/trophies/phantom_blade_zero/spisok/phantom_and_blade"
+    },
+    {
+      "english": "The Last of Baishan",
+      "slug": "the_last_of_baishan",
+      "url": "https://stratege.ru/ps5/trophies/phantom_blade_zero/spisok/the_last_of_baishan"
+    },
+    {
+      "english": "Together Till the End",
+      "slug": "together_till_the_end",
+      "url": "https://stratege.ru/ps5/trophies/phantom_blade_zero/spisok/together_till_the_end"
+    },
+    {
+      "english": "A Wanderer's Honor",
+      "slug": "a_wanderers_honor",
+      "url": "https://stratege.ru/ps5/trophies/phantom_blade_zero/spisok/a_wanderers_honor"
+    },
+    {
+      "english": "Spectral Blade",
+      "slug": "spectral_blade",
+      "url": "https://stratege.ru/ps5/trophies/phantom_blade_zero/spisok/spectral_blade"
+    },
+    {
+      "english": "The Healer’s Legacy",
+      "slug": "the_healers_legacy",
+      "url": "https://stratege.ru/ps5/trophies/phantom_blade_zero/spisok/the_healers_legacy"
+    },
+    {
+      "english": "Lost and Found",
+      "slug": "lost_and_found",
+      "url": "https://stratege.ru/ps5/trophies/phantom_blade_zero/spisok/lost_and_found"
+    },
+    {
+      "english": "Even Trees Know Sorrow",
+      "slug": "even_trees_know_sorrow",
+      "url": "https://stratege.ru/ps5/trophies/phantom_blade_zero/spisok/even_trees_know_sorrow"
+    },
+    {
+      "english": "A Tempered Ten",
+      "slug": "a_tempered_ten",
+      "url": "https://stratege.ru/ps5/trophies/phantom_blade_zero/spisok/a_tempered_ten"
+    },
+    {
+      "english": "Overwhelming Force",
+      "slug": "overwhelming_force",
+      "url": "https://stratege.ru/ps5/trophies/phantom_blade_zero/spisok/overwhelming_force"
+    },
+    {
+      "english": "Listen to Every Flower",
+      "slug": "listen_to_every_flower",
+      "url": "https://stratege.ru/ps5/trophies/phantom_blade_zero/spisok/listen_to_every_flower"
+    },
+    {
+      "english": "Collector’s Notes",
+      "slug": "collectors_notes",
+      "url": "https://stratege.ru/ps5/trophies/phantom_blade_zero/spisok/collectors_notes"
+    },
+    {
+      "english": "Phantom Arsenal",
+      "slug": "phantom_arsenal",
+      "url": "https://stratege.ru/ps5/trophies/phantom_blade_zero/spisok/phantom_arsenal"
+    },
+    {
+      "english": "Skill Over Strength",
+      "slug": "skill_over_strength",
+      "url": "https://stratege.ru/ps5/trophies/phantom_blade_zero/spisok/skill_over_strength"
+    }
+  ]
+}

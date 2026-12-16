@@ -97,7 +97,7 @@ public sealed class TrayApplicationContext : ApplicationContext
             captureUnlockScreenshots: true);
         RememberSchemas();
 
-        var validSavesPaths = ValidGseSavesPaths();
+        var validSavesPaths = WatchableGseSavesPaths();
         if (validSavesPaths.Length == 0)
         {
             ShowConfigError("Config file is invalid", "No valid 'gseSavesPaths' directories found.");
@@ -122,6 +122,11 @@ public sealed class TrayApplicationContext : ApplicationContext
             AchievementSyncService.DefaultStorePath);
         _sync.Start();
 
+        StrategeTipService.Current = new StrategeTipService(
+            new StrategeTipCache(StrategeTipCache.DefaultRoot),
+            handler: null,
+            delay: null,
+            () => _config.LoadStrategeTips);
         _watcher = CreateWatcher(validSavesPaths);
 
         NotifyTrackingConfiguredForExistingFolders();
@@ -246,6 +251,14 @@ public sealed class TrayApplicationContext : ApplicationContext
     /// <summary>The configured GSE Saves paths that actually exist, warning about the ones that don't.</summary>
     private string[] ValidGseSavesPaths() =>
         _config.GseSavesPaths.Where(p => { if (Directory.Exists(p)) return true; Logger.Warn($"GSE Saves path does not exist: '{p}'"); return false; }).ToArray();
+
+    /// <summary>
+    /// Paths the watcher can cover. A root that does not exist yet is still included when some
+    /// parent directory does, so the watcher can attach once the emulator creates it.
+    /// </summary>
+    private string[] WatchableGseSavesPaths() =>
+        _config.GseSavesPaths.Where(p => !string.IsNullOrWhiteSpace(p)
+            && (Directory.Exists(p) || AchievementWatcher.NearestExistingAncestor(p) != null)).ToArray();
 
     private AchievementWatcher CreateWatcher(string[] gseSavesPaths)
     {
@@ -589,7 +602,7 @@ public sealed class TrayApplicationContext : ApplicationContext
     /// </summary>
     private void RebuildWatcher()
     {
-        var validSavesPaths = ValidGseSavesPaths();
+        var validSavesPaths = WatchableGseSavesPaths();
         if (validSavesPaths.Length == 0)
         {
             // The dialog refuses to save this, so it means the folders went away in between.
@@ -805,6 +818,8 @@ public sealed class TrayApplicationContext : ApplicationContext
             _trayIcon.Dispose();
             CloseLists();
             _sync?.Dispose();
+            StrategeTipService.Current?.Dispose();
+            StrategeTipService.Current = null;
             _gameNames.Dispose();
             SuspendHotkeys();
             _recentDisplay.Dispose();

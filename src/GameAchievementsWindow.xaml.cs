@@ -16,6 +16,8 @@ public partial class GameAchievementsWindow : Window
     private GlobalHotkey? _esc;
     private bool _closing;
     private GameAchievementList? _game;
+    private List<AchievementRowView> _views = new();
+    private CancellationTokenSource? _tips;
 
     public GameAchievementsWindow(GameAchievementList? game, RunningGameHow how, string shortcut)
     {
@@ -42,6 +44,7 @@ public partial class GameAchievementsWindow : Window
             TitleText.Text = game.GameName;
             SummaryText.Text = game.Summary;
             GuidesButton.Visibility = Visibility.Visible;
+            RefreshTipsButton.Visibility = Visibility.Visible;
             BindRows(game);
         }
 
@@ -73,7 +76,9 @@ public partial class GameAchievementsWindow : Window
         var views = game.Achievements
             .Select(row => AchievementRowView.From(row, game.GameName, game.AppId))
             .ToList();
+        _views = views;
         Rows.ItemsSource = views;
+        RequestTips(force: false);
         if (views.Count == 0)
             EmptyText.Text = "В схеме и в файле открытий нет достижений.";
         else
@@ -114,6 +119,37 @@ public partial class GameAchievementsWindow : Window
             Logger.Info($"Could not register Esc to close the current-game list: {ex.Message}");
             _esc = null;
         }
+    }
+
+    private void OnRefreshTipsClick(object sender, RoutedEventArgs e) => RequestTips(force: true);
+
+    private void RequestTips(bool force)
+    {
+        if (_game == null || _views.Count == 0)
+            return;
+
+        _tips?.Cancel();
+        _tips = new CancellationTokenSource();
+        var token = _tips.Token;
+        var service = StrategeTipService.Current;
+        if (service == null || !service.Enabled)
+            return;
+
+        foreach (var view in _views)
+            view.ShowTipsLoading();
+
+        service.BeginLoad(
+            _game.AppId,
+            _game.GameName,
+            _views.Select(view => (view.ApiName, view.EnglishName)).ToList(),
+            force,
+            (apiName, tips) => Dispatcher.BeginInvoke(() =>
+            {
+                if (token.IsCancellationRequested)
+                    return;
+                _views.FirstOrDefault(view => view.ApiName == apiName)?.ApplyTips(tips);
+            }),
+            token);
     }
 
     private void OnGuidesClick(object sender, RoutedEventArgs e)

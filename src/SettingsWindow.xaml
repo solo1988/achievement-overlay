@@ -413,6 +413,18 @@
                                 </StackPanel>
                             </Border>
 
+                            <Border Style="{StaticResource Card}" Margin="0,8,0,0">
+                                <DockPanel>
+                                    <ToggleButton x:Name="StrategeTipsToggle" DockPanel.Dock="Right"
+                                                  Style="{StaticResource ToggleSwitch}" Margin="18,0,0,0" />
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource CardTitle}" Text="Загружать подсказки с stratege.ru" />
+                                        <TextBlock Style="{StaticResource CardDescription}"
+                                                   Text="Когда открыт список достижений, для каждого ищется страница на stratege.ru. Запросы идут по одному, с паузой. Рядом с текстом есть ссылка на источник." />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+
                             <TextBlock Style="{StaticResource SectionHeading}" Text="Each game's own settings" Margin="0,22,0,8" />
 
                             <Border Style="{StaticResource Card}">
