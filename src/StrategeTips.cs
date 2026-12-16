@@ -68,22 +68,12 @@ public sealed class StrategeGameTips
 
 public static class StrategePages
 {
-    public static readonly TimeSpan FoundTtl = TimeSpan.FromDays(14);
-    public static readonly TimeSpan MissingTtl = TimeSpan.FromDays(7);
     public static readonly TimeSpan CrawlDelay = TimeSpan.FromSeconds(10);
+    public static readonly TimeSpan StaleAfter = TimeSpan.FromDays(30);
 
     public const string UserAgent = "AchievementOverlay/1.0 (+https://github.com/solo1988/achievement-overlay)";
 
     private static readonly string[] Platforms = ["ps5", "pc", "ps4"];
-
-    public static bool IsFresh(StrategeAchievementTips tips, DateTimeOffset now)
-    {
-        if (tips.FetchedUnix <= 0)
-            return false;
-
-        var age = now - DateTimeOffset.FromUnixTimeSeconds(tips.FetchedUnix);
-        return age < (tips.Found ? FoundTtl : MissingTtl);
-    }
 
     public static string GamePage(string platform, string gameSlug)
         => $"https://stratege.ru/{platform}/games/{gameSlug}/trophies";
@@ -558,10 +548,101 @@ public sealed class StrategeTipCache
         File.WriteAllText(temporary, JsonSerializer.Serialize(tips, JsonOptions));
         File.Move(temporary, path, overwrite: true);
     }
+
+    /// <summary>
+    /// Writes one achievement into the file as it stands on disk now. Saving a snapshot taken before
+    /// the gate would drop tips that were stored while this collection waited.
+    /// </summary>
+    public void SaveAchievement(string appId, string apiName, StrategeAchievementTips tips, string? gameSlug, string? platform)
+    {
+        var current = Load(appId);
+        current.AppId = appId;
+        if (!string.IsNullOrEmpty(gameSlug))
+            current.GameSlug = gameSlug;
+        if (!string.IsNullOrEmpty(platform))
+            current.Platform = platform;
+        current.Achievements[apiName] = tips;
+        Save(current);
+    }
+}
+
+/// <summary>What the header button should say. Opening a list never fetches; only a click does.</summary>
+public sealed class TipHeaderState
+{
+    public static readonly TipHeaderState Hidden = new();
+
+    public bool Visible { get; init; }
+    public string ButtonText { get; init; } = "";
+    public string? Label { get; init; }
+    public bool Highlighted { get; init; }
+    public bool Enabled { get; init; }
+
+    public static TipHeaderState Describe(bool featureEnabled, StrategeGameTips cache, DateTimeOffset now, bool running, int done, int total)
+    {
+        if (!featureEnabled)
+            return Hidden;
+
+        if (running)
+        {
+            return new TipHeaderState
+            {
+                Visible = true,
+                ButtonText = $"Сбор… {done}/{total}",
+                Enabled = false
+            };
+        }
+
+        var newest = NewestFetch(cache);
+        if (newest == null)
+        {
+            return new TipHeaderState
+            {
+                Visible = true,
+                ButtonText = "Собрать подсказки",
+                Label = "Подсказки ещё не собраны",
+                Highlighted = true,
+                Enabled = true
+            };
+        }
+
+        var stale = now - newest.Value > StrategePages.StaleAfter;
+        var stamp = newest.Value.ToLocalTime().ToString("dd.MM.yyyy HH:mm");
+        return new TipHeaderState
+        {
+            Visible = true,
+            ButtonText = "Обновить подсказки",
+            Label = stale ? $"Собраны: {stamp} · устарели" : $"Собраны: {stamp}",
+            Highlighted = stale,
+            Enabled = true
+        };
+    }
+
+    public static DateTimeOffset? NewestFetch(StrategeGameTips cache)
+    {
+        long newest = 0;
+        foreach (var tips in cache.Achievements.Values)
+        {
+            if (tips.FetchedUnix > newest)
+                newest = tips.FetchedUnix;
+        }
+
+        return newest > 0 ? DateTimeOffset.FromUnixTimeSeconds(newest) : null;
+    }
+}
+
+public sealed class TipJobUpdate
+{
+    public required string AppId { get; init; }
+    public required bool Running { get; init; }
+    public required int Done { get; init; }
+    public required int Total { get; init; }
+    public string? ApiName { get; init; }
+    public StrategeAchievementTips? Tips { get; init; }
 }
 
 /// <summary>
-/// Loads every stratege.ru tip for one game, one request at a time, at least ten seconds apart.
+/// One collection per game, queued on a single gate so requests stay ten seconds apart. Closing a
+/// window drops its listener and leaves the collection running.
 /// </summary>
 public sealed class StrategeTipService : IDisposable
 {
@@ -570,6 +651,10 @@ public sealed class StrategeTipService : IDisposable
     private readonly TimeSpan _delay;
     private readonly Func<bool> _enabled;
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly object _sync = new();
+    private readonly Dictionary<string, Collection> _running = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<Action<TipJobUpdate>>> _listeners = new(StringComparer.Ordinal);
+    private readonly CancellationTokenSource _lifetime = new();
     private DateTimeOffset _lastRequest = DateTimeOffset.MinValue;
 
     public StrategeTipService(StrategeTipCache cache, HttpMessageHandler? handler, TimeSpan? delay, Func<bool> enabled)
@@ -589,93 +674,234 @@ public sealed class StrategeTipService : IDisposable
 
     public bool Enabled => _enabled();
 
-    public void BeginLoad(
-        string appId,
-        string gameName,
-        IReadOnlyList<(string ApiName, string EnglishName)> achievements,
-        bool force,
-        Action<string, StrategeAchievementTips> onOne,
-        CancellationToken cancellationToken)
+    public StrategeTipCache Cache => _cache;
+
+    public bool IsCollecting(string appId)
     {
-        _ = Task.Run(() => LoadAsync(appId, gameName, achievements, force, onOne, cancellationToken));
+        lock (_sync)
+            return _running.ContainsKey(appId);
     }
 
-    internal async Task LoadAsync(
-        string appId,
-        string gameName,
-        IReadOnlyList<(string ApiName, string EnglishName)> achievements,
-        bool force,
-        Action<string, StrategeAchievementTips> onOne,
-        CancellationToken cancellationToken)
+    public bool TryGetProgress(string appId, out int done, out int total)
     {
-        if (!_enabled())
-            return;
-
-        var stored = _cache.Load(appId);
-        var now = DateTimeOffset.UtcNow;
-        var pending = new List<(string ApiName, string EnglishName)>();
-        foreach (var achievement in achievements)
+        lock (_sync)
         {
-            if (!force
-                && stored.Achievements.TryGetValue(achievement.ApiName, out var cached)
-                && StrategePages.IsFresh(cached, now))
+            if (_running.TryGetValue(appId, out var job))
             {
-                onOne(achievement.ApiName, cached);
-                continue;
+                done = job.Done;
+                total = job.Total;
+                return true;
             }
-
-            pending.Add(achievement);
         }
 
-        if (pending.Count == 0)
+        done = 0;
+        total = 0;
+        return false;
+    }
+
+    /// <summary>
+    /// Hears a collection that is already running, or one that starts later. Disposing the subscription
+    /// stops the callbacks and leaves the collection itself running.
+    /// </summary>
+    public TipSubscription Subscribe(string appId, Action<TipJobUpdate> onUpdate)
+    {
+        lock (_sync)
+        {
+            if (!_listeners.TryGetValue(appId, out var list))
+                _listeners[appId] = list = new List<Action<TipJobUpdate>>();
+            list.Add(onUpdate);
+        }
+
+        return new TipSubscription(this, appId, onUpdate);
+    }
+
+    /// <summary>
+    /// Fetches every achievement, including ones already stored as not found. A second call for the
+    /// same game does nothing while the first collection is still running.
+    /// </summary>
+    public void BeginCollect(string appId, string gameName, IReadOnlyList<(string ApiName, string EnglishName)> achievements)
+    {
+        if (!_enabled() || achievements.Count == 0)
             return;
 
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        Collection job;
+        lock (_sync)
+        {
+            if (_running.ContainsKey(appId))
+                return;
+
+            job = new Collection
+            {
+                AppId = appId,
+                GameName = gameName,
+                Total = achievements.Count
+            };
+            _running[appId] = job;
+        }
+
+        Publish(job, null, null);
+        var pending = achievements.ToList();
+        _ = Task.Run(() => RunAsync(job, pending));
+    }
+
+    internal void Unsubscribe(string appId, Action<TipJobUpdate> onUpdate)
+    {
+        lock (_sync)
+        {
+            if (!_listeners.TryGetValue(appId, out var list))
+                return;
+
+            list.Remove(onUpdate);
+            if (list.Count == 0)
+                _listeners.Remove(appId);
+        }
+    }
+
+    private async Task RunAsync(Collection job, List<(string ApiName, string EnglishName)> achievements)
+    {
+        var held = false;
         try
         {
-            var slug = StrategeSlug.FromDisplayName(gameName);
-            if (slug.Length == 0)
-            {
-                RememberMissing(stored, appId, pending, onOne);
-                return;
-            }
-
-            var (platform, listHtml) = await ResolvePlatformAsync(slug, gameName, cancellationToken).ConfigureAwait(false);
-            if (platform == null || listHtml == null)
-            {
-                RememberMissing(stored, appId, pending, onOne);
-                return;
-            }
-
-            stored.AppId = appId;
-            stored.GameSlug = slug;
-            stored.Platform = platform;
-            var trophies = StrategePages.ParseTrophyList(listHtml, platform, slug);
-            var byName = new Dictionary<string, StrategeTrophy>(StringComparer.OrdinalIgnoreCase);
-            foreach (var trophy in trophies)
-                byName.TryAdd(StrategeSlug.Fold(trophy.EnglishName), trophy);
-
-            foreach (var achievement in pending)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                var tips = await LoadOneAsync(platform, slug, achievement.EnglishName, byName, cancellationToken).ConfigureAwait(false);
-                stored.Achievements[achievement.ApiName] = tips;
-                _cache.Save(stored);
-                onOne(achievement.ApiName, tips);
-            }
+            await _gate.WaitAsync(_lifetime.Token).ConfigureAwait(false);
+            held = true;
+            await CollectAsync(job, achievements).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
-            // The window moved on to another game.
+            // The service is shutting down. Tips already saved stay in the file.
         }
         catch (Exception ex)
         {
-            Logger.Warn($"Stratege tips for appid {appId} stopped: {ex.GetType().Name}: {ex.Message}");
+            Logger.Warn($"Stratege tips for appid {job.AppId} stopped: {ex.GetType().Name}: {ex.Message}");
         }
         finally
         {
-            _gate.Release();
+            if (held)
+                _gate.Release();
+            Finish(job);
         }
+    }
+
+    private async Task CollectAsync(Collection job, List<(string ApiName, string EnglishName)> achievements)
+    {
+        // Inside the gate. Anything read before the wait is stale and must not be written back.
+        _cache.Load(job.AppId);
+        var pending = achievements.ToList();
+
+        var slug = StrategeSlug.FromDisplayName(job.GameName);
+        if (slug.Length == 0)
+        {
+            StoreMissing(job, pending, null, null);
+            return;
+        }
+
+        var (platform, listHtml) = await ResolvePlatformAsync(slug, job.GameName, _lifetime.Token).ConfigureAwait(false);
+        if (platform == null || listHtml == null)
+        {
+            StoreMissing(job, pending, slug, null);
+            return;
+        }
+
+        var trophies = StrategePages.ParseTrophyList(listHtml, platform, slug);
+        var byName = new Dictionary<string, StrategeTrophy>(StringComparer.OrdinalIgnoreCase);
+        foreach (var trophy in trophies)
+            byName.TryAdd(StrategeSlug.Fold(trophy.EnglishName), trophy);
+
+        foreach (var achievement in pending)
+        {
+            _lifetime.Token.ThrowIfCancellationRequested();
+            var tips = await LoadOneAsync(platform, slug, achievement.EnglishName, byName, _lifetime.Token).ConfigureAwait(false);
+            _cache.SaveAchievement(job.AppId, achievement.ApiName, tips, slug, platform);
+            job.Done++;
+            Publish(job, achievement.ApiName, tips);
+        }
+    }
+
+    private void StoreMissing(
+        Collection job,
+        IReadOnlyList<(string ApiName, string EnglishName)> pending,
+        string? slug,
+        string? platform)
+    {
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        foreach (var achievement in pending)
+        {
+            var tips = new StrategeAchievementTips { Status = "not-found", FetchedUnix = now };
+            _cache.SaveAchievement(job.AppId, achievement.ApiName, tips, slug, platform);
+            job.Done++;
+            Publish(job, achievement.ApiName, tips);
+        }
+    }
+
+    private void Publish(Collection job, string? apiName, StrategeAchievementTips? tips)
+    {
+        List<Action<TipJobUpdate>> listeners;
+        TipJobUpdate update;
+        lock (_sync)
+        {
+            listeners = CopyListeners(job.AppId);
+            update = new TipJobUpdate
+            {
+                AppId = job.AppId,
+                Running = job.Running,
+                Done = job.Done,
+                Total = job.Total,
+                ApiName = apiName,
+                Tips = tips
+            };
+        }
+
+        Notify(listeners, update);
+    }
+
+    private void Finish(Collection job)
+    {
+        List<Action<TipJobUpdate>> listeners;
+        lock (_sync)
+        {
+            job.Running = false;
+            _running.Remove(job.AppId);
+            listeners = CopyListeners(job.AppId);
+        }
+
+        Notify(listeners, new TipJobUpdate
+        {
+            AppId = job.AppId,
+            Running = false,
+            Done = job.Done,
+            Total = job.Total
+        });
+    }
+
+    private List<Action<TipJobUpdate>> CopyListeners(string appId)
+    {
+        if (_listeners.TryGetValue(appId, out var list))
+            return list.ToList();
+        return new List<Action<TipJobUpdate>>();
+    }
+
+    private static void Notify(List<Action<TipJobUpdate>> listeners, TipJobUpdate update)
+    {
+        foreach (var listener in listeners)
+        {
+            try
+            {
+                listener(update);
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn($"Stratege tip listener failed: {ex.GetType().Name}: {ex.Message}");
+            }
+        }
+    }
+
+    private sealed class Collection
+    {
+        public required string AppId { get; init; }
+        public required string GameName { get; init; }
+        public int Done { get; set; }
+        public int Total { get; init; }
+        public bool Running { get; set; } = true;
     }
 
     private async Task<(string? Platform, string? ListHtml)> ResolvePlatformAsync(string slug, string gameName, CancellationToken cancellationToken)
@@ -756,24 +982,6 @@ public sealed class StrategeTipService : IDisposable
         };
     }
 
-    private void RememberMissing(
-        StrategeGameTips stored,
-        string appId,
-        IReadOnlyList<(string ApiName, string EnglishName)> pending,
-        Action<string, StrategeAchievementTips> onOne)
-    {
-        stored.AppId = appId;
-        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        foreach (var achievement in pending)
-        {
-            var tips = new StrategeAchievementTips { Status = "not-found", FetchedUnix = now };
-            stored.Achievements[achievement.ApiName] = tips;
-            onOne(achievement.ApiName, tips);
-        }
-
-        _cache.Save(stored);
-    }
-
     private async Task<string?> GetAsync(string url, CancellationToken cancellationToken)
     {
         var wait = _lastRequest + _delay - DateTimeOffset.UtcNow;
@@ -788,6 +996,9 @@ public sealed class StrategeTipService : IDisposable
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
+            if (cancellationToken.IsCancellationRequested)
+                throw;
+
             Logger.Warn($"Stratege request failed for '{url}': {ex.Message}");
             return null;
         }
@@ -795,8 +1006,34 @@ public sealed class StrategeTipService : IDisposable
 
     public void Dispose()
     {
+        _lifetime.Cancel();
         _http.Dispose();
         _gate.Dispose();
+        _lifetime.Dispose();
+    }
+}
+
+/// <summary>Unsubscribes one window. The collection keeps running for whoever is still listening.</summary>
+public sealed class TipSubscription : IDisposable
+{
+    private readonly StrategeTipService _service;
+    private readonly string _appId;
+    private readonly Action<TipJobUpdate> _onUpdate;
+    private int _disposed;
+
+    internal TipSubscription(StrategeTipService service, string appId, Action<TipJobUpdate> onUpdate)
+    {
+        _service = service;
+        _appId = appId;
+        _onUpdate = onUpdate;
+    }
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
+
+        _service.Unsubscribe(_appId, _onUpdate);
     }
 }
 

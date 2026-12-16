@@ -1,5 +1,9 @@
 using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Text;
 using System.Text.Json;
+using System.Threading.Channels;
 using AchievementOverlay;
 using Xunit;
 
@@ -145,37 +149,44 @@ public class StrategePageTests
     }
 
     [Fact]
-    public void IsFresh_UsesFourteenDaysForTipsAndSevenForAMiss()
+    public void Header_ShowsCollectUntilThereIsACache_AndMarksAMonthOldCache()
     {
         var now = DateTimeOffset.Parse("2026-12-16T12:00:00Z");
-        var found = new StrategeAchievementTips
-        {
-            Status = "ok",
-            FetchedUnix = now.AddDays(-13).ToUnixTimeSeconds(),
-            Tips = new List<StrategeTip> { new() { Text = "x" } }
-        };
-        var stale = new StrategeAchievementTips
-        {
-            Status = "ok",
-            FetchedUnix = now.AddDays(-15).ToUnixTimeSeconds(),
-            Tips = new List<StrategeTip> { new() { Text = "x" } }
-        };
-        var missing = new StrategeAchievementTips
-        {
-            Status = "not-found",
-            FetchedUnix = now.AddDays(-6).ToUnixTimeSeconds()
-        };
-        var missingOld = new StrategeAchievementTips
-        {
-            Status = "not-found",
-            FetchedUnix = now.AddDays(-8).ToUnixTimeSeconds()
-        };
+        var empty = TipHeaderState.Describe(true, new StrategeGameTips(), now, false, 0, 0);
+        Assert.Equal("Собрать подсказки", empty.ButtonText);
+        Assert.Equal("Подсказки ещё не собраны", empty.Label);
+        Assert.True(empty.Highlighted);
+        Assert.True(empty.Enabled);
 
-        Assert.True(StrategePages.IsFresh(found, now));
-        Assert.False(StrategePages.IsFresh(stale, now));
-        Assert.True(StrategePages.IsFresh(missing, now));
-        Assert.False(StrategePages.IsFresh(missingOld, now));
+        var stamp = DateTimeOffset.Parse("2026-11-01T12:24:00Z");
+        var fresh = TipHeaderState.Describe(true, CacheAt(stamp), now, false, 0, 0);
+        Assert.Equal("Обновить подсказки", fresh.ButtonText);
+        Assert.Equal($"Собраны: {stamp.ToLocalTime():dd.MM.yyyy HH:mm}", fresh.Label);
+        Assert.False(fresh.Highlighted);
+
+        var month = TipHeaderState.Describe(true, CacheAt(now.AddDays(-30)), now, false, 0, 0);
+        Assert.False(month.Highlighted);
+        var older = TipHeaderState.Describe(true, CacheAt(now.AddDays(-30).AddSeconds(-1)), now, false, 0, 0);
+        Assert.True(older.Highlighted);
+        Assert.Contains("устарели", older.Label);
+
+        var running = TipHeaderState.Describe(true, CacheAt(stamp), now, true, 12, 36);
+        Assert.Equal("Сбор… 12/36", running.ButtonText);
+        Assert.False(running.Enabled);
+        Assert.Null(running.Label);
+
+        var off = TipHeaderState.Describe(false, CacheAt(stamp), now, false, 0, 0);
+        Assert.False(off.Visible);
     }
+
+    private static StrategeGameTips CacheAt(DateTimeOffset fetched) => new()
+    {
+        AppId = "1",
+        Achievements = new Dictionary<string, StrategeAchievementTips>
+        {
+            ["A"] = new() { Status = "ok", FetchedUnix = fetched.ToUnixTimeSeconds(), Tips = new List<StrategeTip> { new() { Text = "x" } } }
+        }
+    };
 }
 
 public class FreshUnlockTests
@@ -192,4 +203,240 @@ public class FreshUnlockTests
         Assert.True(AchievementWatcher.ShouldNotifyFirstProgress(start, start));
         Assert.False(AchievementWatcher.ShouldNotifyFirstProgress(start - 1, start));
     }
+}
+
+public class StrategeCollectionTests
+{
+    [Fact]
+    public void SaveAchievement_MergesIntoTheFileInsteadOfReplacingIt()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "tip-merge-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var cache = new StrategeTipCache(root);
+            cache.SaveAchievement("1", "A", Tip("a"), "game", "ps5");
+            var stale = cache.Load("1");
+            cache.SaveAchievement("1", "B", Tip("b"), "game", "ps5");
+            stale.Achievements["C"] = Tip("c");
+            cache.SaveAchievement("1", "C", Tip("c"), "game", "ps5");
+
+            var loaded = cache.Load("1");
+            Assert.Equal(new[] { "A", "B", "C" }, loaded.Achievements.Keys.OrderBy(key => key).ToArray());
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public async Task Subscribe_DoesNotFetch_UntilCollectIsClicked()
+    {
+        await using var fixture = await CollectionFixture.Start();
+        var calls = 0;
+        fixture.Service.Subscribe("1", _ => calls++);
+        _ = fixture.Service.Cache.Load("1");
+        await Task.Delay(200);
+
+        Assert.Equal(0, calls);
+        Assert.Equal(0, fixture.Handler.Count);
+
+        fixture.Service.BeginCollect("1", "Test Game", One("Alpha"));
+        await fixture.Handler.WaitUntil(count => count >= 1);
+        Assert.True(fixture.Service.IsCollecting("1"));
+        await fixture.Finish("1");
+    }
+
+    [Fact]
+    public async Task ASecondCollectForTheSameGame_DoesNotRunAgain_AndUnsubscribingDoesNotStopIt()
+    {
+        await using var fixture = await CollectionFixture.Start();
+        var kept = 0;
+        var dropped = 0;
+        fixture.Service.Subscribe("1", _ => kept++);
+        var subscription = fixture.Service.Subscribe("1", _ => dropped++);
+        fixture.Service.BeginCollect("1", "Test Game", One("Alpha"));
+        var started = dropped;
+        subscription.Dispose();
+        fixture.Service.BeginCollect("1", "Test Game", One("Alpha"));
+
+        await fixture.Finish("1");
+        await Task.Delay(200);
+
+        Assert.Equal(started, dropped);
+        Assert.True(kept > started);
+        Assert.False(fixture.Service.IsCollecting("1"));
+        Assert.Equal(3, fixture.Handler.Count);
+        Assert.True(fixture.Service.Cache.Load("1").Achievements.ContainsKey("Alpha"));
+
+        fixture.Service.BeginCollect("1", "Test Game", One("Alpha"));
+        await fixture.Finish("1");
+        Assert.Equal(6, fixture.Handler.Count);
+    }
+
+    [Fact]
+    public async Task Collect_RefetchesAStoredMiss()
+    {
+        await using var fixture = await CollectionFixture.Start();
+        fixture.Service.Cache.SaveAchievement(
+            "1",
+            "Alpha",
+            new StrategeAchievementTips { Status = "not-found", FetchedUnix = 10 },
+            "test_game",
+            "ps5");
+
+        fixture.Service.BeginCollect("1", "Test Game", One("Alpha"));
+        await fixture.Handler.WaitUntil(count => count >= 1);
+        await fixture.Finish("1");
+
+        Assert.Equal(3, fixture.Handler.Count);
+        Assert.Equal("ok", fixture.Service.Cache.Load("1").Achievements["Alpha"].Status);
+    }
+
+    [Fact]
+    public async Task ALaterSave_IsKeptWhenTheCollectionMergesTheNextAchievement()
+    {
+        await using var fixture = await CollectionFixture.Start();
+        fixture.Service.BeginCollect("1", "Test Game", new[] { ("One", "One"), ("Two", "Two") });
+        await fixture.Respond(3);
+        await fixture.Handler.WaitUntil(count => count >= 4);
+        Assert.True(fixture.Service.Cache.Load("1").Achievements.ContainsKey("One"));
+
+        fixture.Service.Cache.SaveAchievement("1", "Extra", Tip("extra"), "test_game", "ps5");
+        await fixture.Finish("1");
+
+        var keys = fixture.Service.Cache.Load("1").Achievements.Keys.OrderBy(key => key).ToArray();
+        Assert.Equal(new[] { "Extra", "One", "Two" }, keys);
+    }
+
+    [Fact]
+    public async Task ASecondGame_WaitsForTheGate_ThenRuns()
+    {
+        await using var fixture = await CollectionFixture.Start();
+        fixture.Service.BeginCollect("1", "Test Game", One("Alpha"));
+        await fixture.Handler.WaitUntil(count => count >= 1);
+        fixture.Service.BeginCollect("2", "Other Game", One("Beta"));
+        await Task.Delay(200);
+
+        Assert.Equal(1, fixture.Handler.Count);
+        Assert.True(fixture.Service.IsCollecting("1"));
+        Assert.True(fixture.Service.IsCollecting("2"));
+
+        await fixture.Finish("1");
+        await fixture.Finish("2");
+
+        Assert.Equal(6, fixture.Handler.Count);
+        Assert.True(fixture.Service.Cache.Load("2").Achievements.ContainsKey("Beta"));
+    }
+
+    private static List<(string ApiName, string EnglishName)> One(string name) => new() { (name, name) };
+
+    private static StrategeAchievementTips Tip(string text) => new()
+    {
+        Status = "ok",
+        FetchedUnix = 1_700_000_000,
+        Tips = new List<StrategeTip> { new() { Text = text } }
+    };
+
+    private sealed class CollectionFixture : IAsyncDisposable
+    {
+        public ScriptedHandler Handler { get; }
+        public StrategeTipService Service { get; }
+        private readonly string _root;
+
+        private CollectionFixture(ScriptedHandler handler, StrategeTipService service, string root)
+        {
+            Handler = handler;
+            Service = service;
+            _root = root;
+        }
+
+        public static Task<CollectionFixture> Start()
+        {
+            var root = Path.Combine(Path.GetTempPath(), "tip-run-" + Guid.NewGuid().ToString("N"));
+            var handler = new ScriptedHandler();
+            var service = new StrategeTipService(new StrategeTipCache(root), handler, TimeSpan.Zero, () => true);
+            return Task.FromResult(new CollectionFixture(handler, service, root));
+        }
+
+        public async Task Respond(int count)
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            for (var i = 0; i < count; i++)
+            {
+                var pending = await Handler.Take(timeout.Token);
+                pending.Body.SetResult(Page(pending.Url));
+            }
+        }
+
+        public async Task Finish(string appId)
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            while (Service.IsCollecting(appId))
+            {
+                if (Handler.TryRead(out var pending))
+                    pending!.Body.SetResult(Page(pending.Url));
+                else
+                    await Task.Delay(15, timeout.Token);
+            }
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            Service.Dispose();
+            await Handler.DisposeAsync();
+            if (Directory.Exists(_root))
+                Directory.Delete(_root, true);
+        }
+
+        private static string Page(Uri url)
+        {
+            if (url.AbsolutePath.Contains("/games/", StringComparison.Ordinal))
+                return "<title>Трофеи Test Game</title>";
+            return "<title>Трофей Sample</title>";
+        }
+    }
+
+    private sealed class ScriptedHandler : HttpMessageHandler, IAsyncDisposable
+    {
+        private readonly Channel<Pending> _pending = Channel.CreateUnbounded<Pending>();
+        private int _count;
+
+        public int Count => _count;
+
+        public bool TryRead(out Pending? pending) => _pending.Reader.TryRead(out pending);
+
+        public async Task WaitUntil(Func<int, bool> ready)
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            while (!ready(Count))
+                await Task.Delay(15, timeout.Token);
+        }
+
+        public async Task<Pending> Take(CancellationToken cancellationToken)
+        {
+            return await _pending.Reader.ReadAsync(cancellationToken);
+        }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref _count);
+            var body = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            await _pending.Writer.WriteAsync(new Pending(request.RequestUri!, body), cancellationToken).ConfigureAwait(false);
+            var html = await body.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(html, Encoding.UTF8, "text/html")
+            };
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            _pending.Writer.TryComplete();
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    private sealed record Pending(Uri Url, TaskCompletionSource<string> Body);
 }

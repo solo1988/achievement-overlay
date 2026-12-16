@@ -75,8 +75,10 @@
                 </Grid.RowDefinitions>
                 <DockPanel Grid.Row="0" Margin="0,0,0,8">
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
-                        <Button x:Name="RefreshTipsButton" Content="Обновить подсказки" Padding="10,4" Margin="0,0,8,0"
-                                Visibility="Collapsed" Click="OnRefreshTipsClick" />
+                        <TextBlock x:Name="TipsLabel" FontSize="12" Opacity="0.75" VerticalAlignment="Center"
+                                   Margin="0,0,8,0" Visibility="Collapsed" />
+                        <Button x:Name="TipsButton" Content="Собрать подсказки" Padding="10,4" Margin="0,0,8,0"
+                                Visibility="Collapsed" Click="OnCollectTipsClick" />
                         <Button x:Name="GuidesButton" Content="Руководства Steam" Padding="10,4"
                                 Visibility="Collapsed" Click="OnGuidesClick" />
                     </StackPanel>
