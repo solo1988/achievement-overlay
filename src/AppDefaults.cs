@@ -12,7 +12,7 @@ public static class AppDefaults
 
     public const string AllGamesShortcut = "Ctrl+Shift+G";
 
-    public const string RemoteSyncEndpoint = "https://IPHOST/api/update_achievement";
+    public const string RemoteSyncEndpoint = "http://IPHOST/api/update_achievement";
 
     public const int RemoteSyncOffsetHours = 3;
 }
