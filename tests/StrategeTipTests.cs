@@ -158,7 +158,7 @@ public class StrategePageTests
         Assert.True(empty.Highlighted);
         Assert.True(empty.Enabled);
 
-        var stamp = DateTimeOffset.Parse("2026-11-01T12:24:00Z");
+        var stamp = now.AddDays(-2);
         var fresh = TipHeaderState.Describe(true, CacheAt(stamp), now, false, 0, 0);
         Assert.Equal("Обновить подсказки", fresh.ButtonText);
         Assert.Equal($"Собраны: {stamp.ToLocalTime():dd.MM.yyyy HH:mm}", fresh.Label);
@@ -170,12 +170,12 @@ public class StrategePageTests
         Assert.True(older.Highlighted);
         Assert.Contains("устарели", older.Label);
 
-        var running = TipHeaderState.Describe(true, CacheAt(stamp), now, true, 12, 36);
+        var running = TipHeaderState.Describe(true, CacheAt(now.AddDays(-2)), now, true, 12, 36);
         Assert.Equal("Сбор… 12/36", running.ButtonText);
         Assert.False(running.Enabled);
         Assert.Null(running.Label);
 
-        var off = TipHeaderState.Describe(false, CacheAt(stamp), now, false, 0, 0);
+        var off = TipHeaderState.Describe(false, CacheAt(now.AddDays(-2)), now, false, 0, 0);
         Assert.False(off.Visible);
     }
 
