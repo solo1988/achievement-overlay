@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.IO;
 using System.Windows.Threading;
 using AchievementOverlay.GbeOverlay;
 
@@ -22,6 +23,9 @@ public sealed class NotificationItem
     public long? MaxProgress { get; init; }
 
     public bool IsProgress => Progress.HasValue && MaxProgress is > 0;
+
+    /// <summary>A full unlock. Progress updates and synthetic notices leave this false.</summary>
+    public bool SaveScreenshot { get; init; }
 }
 
 /// <summary>
@@ -34,6 +38,9 @@ public sealed class NotificationQueue : IDisposable
     private readonly AppConfig _config;
     private readonly UnlockSoundPlayer? _soundPlayer;
     private readonly GbeOverlaySettingsReader? _overlayReader;
+    private readonly AchievementSchemaCache? _schemas;
+    private readonly Func<string, string>? _gameTitle;
+    private readonly bool _captureUnlockScreenshots;
     private readonly Dispatcher _dispatcher;
 
     private readonly ConcurrentQueue<NotificationItem> _queue = new();
@@ -63,13 +70,19 @@ public sealed class NotificationQueue : IDisposable
         AppConfig config,
         UnlockSoundPlayer? soundPlayer = null,
         Dispatcher? dispatcher = null,
-        GbeOverlaySettingsReader? overlayReader = null)
+        GbeOverlaySettingsReader? overlayReader = null,
+        AchievementSchemaCache? schemas = null,
+        Func<string, string>? gameTitle = null,
+        bool captureUnlockScreenshots = false)
     {
         _gameCache = gameCache;
         _config = config;
         _soundPlayer = soundPlayer;
         _dispatcher = dispatcher ?? Dispatcher.CurrentDispatcher;
         _overlayReader = overlayReader;
+        _schemas = schemas;
+        _gameTitle = gameTitle;
+        _captureUnlockScreenshots = captureUnlockScreenshots;
     }
 
     /// <summary>
@@ -88,6 +101,16 @@ public sealed class NotificationQueue : IDisposable
             return;
         }
 
+        // This event is a full unlock the watcher had not already recorded. Progress and the
+        // startup seed never arrive here, which is the rule UnlockScreenshot.ShouldCapture states.
+        item = new NotificationItem
+        {
+            AppId = item.AppId,
+            AchievementName = item.AchievementName,
+            Description = item.Description,
+            IconPath = item.IconPath,
+            SaveScreenshot = UnlockScreenshot.ShouldCapture(alreadyRecordedAsEarned: false, nowEarned: true)
+        };
         EnqueueItem(item);
     }
 
@@ -123,7 +146,7 @@ public sealed class NotificationQueue : IDisposable
             return;
 
         var resolved = AchievementMetadata.Resolve(
-            _gameCache, args.AppId, args.AchievementName, args.UnlockState, _config.Language);
+            _gameCache, args.AppId, args.AchievementName, args.UnlockState, _config.Language, _schemas);
         if (resolved == null)
         {
             Logger.Warn($"Skipping progress notification for {args.AppId}/{args.AchievementName} — no metadata");
@@ -159,7 +182,7 @@ public sealed class NotificationQueue : IDisposable
     internal NotificationItem? ResolveMetadata(NewAchievementEventArgs args)
     {
         var resolved = AchievementMetadata.Resolve(
-            _gameCache, args.AppId, args.AchievementName, args.UnlockState, _config.Language);
+            _gameCache, args.AppId, args.AchievementName, args.UnlockState, _config.Language, _schemas);
         if (resolved == null)
             return null;
 
@@ -218,6 +241,7 @@ public sealed class NotificationQueue : IDisposable
                 gameWindowRect,
                 item.Progress,
                 item.MaxProgress);
+            ScheduleScreenshot(item);
         }
         catch (Exception ex)
         {
@@ -240,6 +264,36 @@ public sealed class NotificationQueue : IDisposable
 
         var game = _gameCache.LookupCached(appId);
         return NotificationAppearance.Resolve(settings, _overlayReader.Read(game?.SettingsDirs));
+    }
+
+    private void ScheduleScreenshot(NotificationItem item)
+    {
+        if (!_captureUnlockScreenshots || !item.SaveScreenshot || item.IsProgress || !_config.ScreenshotOnUnlock)
+            return;
+
+        // Taken now, while the game is still the foreground window, and used a moment later so the
+        // capture is of that monitor after the popup has finished sliding in.
+        var bounds = AppUtilities.ForegroundMonitorBounds();
+        var title = _gameTitle?.Invoke(item.AppId)
+            ?? _gameCache.LookupCached(item.AppId)?.GameName
+            ?? item.AppId;
+        var path = UnlockScreenshot.FilePath(_config.ScreenshotDirectory, title, item.AchievementName, DateTime.Now);
+        var timer = new DispatcherTimer { Interval = UnlockScreenshot.DelayAfterPopup };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            try
+            {
+                UnlockScreenshot.Save(path, bounds);
+                Logger.Info($"Saved unlock screenshot: '{path}'");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException
+                or System.ComponentModel.Win32Exception or System.Runtime.InteropServices.ExternalException)
+            {
+                Logger.Warn($"Could not save unlock screenshot: {ex.Message}");
+            }
+        };
+        timer.Start();
     }
 
     private DispatcherTimer CreateTimer()

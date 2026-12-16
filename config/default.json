@@ -19,5 +19,7 @@
   "remoteSyncEndpoint": "http://IPHOST/api/update_achievement",
   "remoteSyncUserId": 0,
   "remoteSyncTimeOffsetHours": 3,
+  "screenshotOnUnlock": true,
+  "screenshotFolder": "",
   "trackingConfigured": {}
 }

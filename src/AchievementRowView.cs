@@ -21,12 +21,18 @@ public sealed class AchievementRowView
     public ImageSource? Icon { get; init; }
     public Visibility DescriptionVisibility { get; init; }
     public Visibility DetailVisibility { get; init; }
+    public required string YouTubeUrl { get; init; }
+    public required string GuidesUrl { get; init; }
 
-    public static AchievementRowView From(AchievementRow row)
+    public static AchievementRowView From(AchievementRow row, string gameName, string appId)
     {
         var detail = AchievementCatalog.FormatDetail(row);
         var name = string.IsNullOrEmpty(row.DisplayName) ? row.ApiName : row.DisplayName;
         var initial = name.Length == 0 ? "?" : name[..1].ToUpperInvariant();
+        var iconPath = ChooseIconPath(row);
+        // A real gray file is already the locked picture, so it is drawn at full strength. Dimming
+        // is only the stand-in for a schema that never shipped a gray icon.
+        var hasGray = !row.Earned && !string.IsNullOrEmpty(row.IconGrayPath);
 
         return new AchievementRowView
         {
@@ -38,10 +44,16 @@ public sealed class AchievementRowView
             DetailVisibility = string.IsNullOrEmpty(detail) ? Visibility.Collapsed : Visibility.Visible,
             Initial = initial,
             Earned = row.Earned,
-            IconOpacity = row.Earned ? 1 : 0.45,
-            Icon = LoadIcon(row.IconPath)
+            IconOpacity = row.Earned || hasGray ? 1 : 0.45,
+            Icon = LoadIcon(iconPath),
+            YouTubeUrl = AchievementLinks.YouTube(string.IsNullOrWhiteSpace(gameName) ? appId : gameName, name),
+            GuidesUrl = AchievementLinks.SteamGuides(appId, name)
         };
     }
+
+    /// <summary>The color icon once it is earned, the gray one while it is not.</summary>
+    public static string? ChooseIconPath(AchievementRow row)
+        => row.Earned ? row.IconPath : row.IconGrayPath ?? row.IconPath;
 
     private static ImageSource? LoadIcon(string? path)
     {

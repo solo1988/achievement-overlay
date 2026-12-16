@@ -115,6 +115,19 @@ public sealed class AchievementDefinition
 
     [JsonPropertyName("icon")]
     public string? Icon { get; set; }
+
+    /// <summary>GBE's unlocked-versus-locked pair. The gray file is what a locked row shows.</summary>
+    [JsonPropertyName("icongray")]
+    public string? IconGray { get; set; }
+
+    /// <summary>The same file under the spelling some hand-written schemas use.</summary>
+    [JsonPropertyName("icon_gray")]
+    public string? IconGrayUnderscore { get; set; }
+
+    public string? LockedIconRelative =>
+        !string.IsNullOrEmpty(IconGray) ? IconGray
+        : !string.IsNullOrEmpty(IconGrayUnderscore) ? IconGrayUnderscore
+        : null;
 }
 
 public static class AchievementMetadata
@@ -448,17 +461,23 @@ public static class AchievementMetadata
     /// resolves via the fallback.
     /// </summary>
     public static string? ResolveIconPath(AchievementDefinition definition, string metadataDir)
+        => ResolveRelativeIcon(definition.Icon, metadataDir);
+
+    public static string? ResolveGrayIconPath(AchievementDefinition definition, string metadataDir)
+        => ResolveRelativeIcon(definition.LockedIconRelative, metadataDir);
+
+    /// <summary>
+    /// An icon path as a schema writes it, relative to <paramref name="metadataDir"/>. The file has
+    /// to stay inside that directory — a path that climbs out is refused rather than followed.
+    /// </summary>
+    public static string? ResolveRelativeIcon(string? iconName, string metadataDir)
     {
-        var iconName = definition.Icon;
-        if (string.IsNullOrEmpty(iconName))
+        if (string.IsNullOrEmpty(iconName) || string.IsNullOrEmpty(metadataDir))
             return null;
 
-        // Resolve and validate path stays within metadata directory (prevent path traversal)
         var metaDirFull = Path.GetFullPath(metadataDir) + Path.DirectorySeparatorChar;
 
-        // Icon paths in the schema are relative to steam_settings/ (e.g. "img/abc123.jpg")
         return TryResolve(Path.Combine(metadataDir, iconName), metaDirFull)
-               // Fall back to the achievement_images/ subfolder, as GBE does
                ?? TryResolve(Path.Combine(metadataDir, DefaultImageDir, iconName), metaDirFull);
     }
 
@@ -488,7 +507,8 @@ public static class AchievementMetadata
     /// Returns null when neither the game's schema nor the unlock entry itself names it.
     /// </summary>
     public static ResolvedAchievement? Resolve(
-        GameCache gameCache, string appId, string achievementName, AchievementUnlockState? unlockState, string language)
+        GameCache gameCache, string appId, string achievementName, AchievementUnlockState? unlockState, string language,
+        AchievementSchemaCache? cache = null)
     {
         // How hard to look for a schema depends on what is at stake. Without inline text a missing
         // schema means no notification at all, so a full rescan per unlock is worth it; with inline
@@ -498,8 +518,8 @@ public static class AchievementMetadata
             ? gameCache.LookupScanningOnce(appId)
             : gameCache.Lookup(appId);
 
-        var definitions = game != null ? GameCache.LoadDefinitions(game) : null;
-        var metadataDir = game != null ? Path.GetDirectoryName(game.MetadataPath)! : "";
+        // A deleted game folder still has a cache entry from the last time the schema was read.
+        var (definitions, metadataDir) = AchievementSchemas.For(appId, game, cache);
 
         return ResolvePreferringSchema(unlockState, definitions, metadataDir, achievementName, language);
     }
@@ -575,8 +595,9 @@ public static class AchievementMetadata
                 GetDisplayText(leadingDescription, language),
                 GetDisplayText(fillingDescription, language)),
             // Only the schema can supply an icon: writers that inline their text ship none, and the
-            // GSE Saves folder is never probed for images.
-            IconPath = definition != null ? ResolveIconPath(definition, metadataDir) : null
+            // GSE Saves folder is never probed for images. The gray file is the locked picture.
+            IconPath = definition != null ? ResolveIconPath(definition, metadataDir) : null,
+            IconGrayPath = definition != null ? ResolveGrayIconPath(definition, metadataDir) : null
         };
     }
 
@@ -627,4 +648,5 @@ public sealed class ResolvedAchievement
     public required string DisplayName { get; init; }
     public required string Description { get; init; }
     public string? IconPath { get; init; }
+    public string? IconGrayPath { get; init; }
 }

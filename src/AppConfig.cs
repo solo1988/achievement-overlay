@@ -55,6 +55,22 @@ public sealed class AppConfig
     public string RemoteSyncEndpoint { get { Reload(); return AchievementSync.EndpointOrDefault(_settings.RemoteSyncEndpoint); } }
     public int RemoteSyncUserId { get { Reload(); return _settings.RemoteSyncUserId; } }
     public int RemoteSyncTimeOffsetHours { get { Reload(); return _settings.RemoteSyncTimeOffsetHours; } }
+    public bool ScreenshotOnUnlock { get { Reload(); return _settings.ScreenshotOnUnlock; } }
+
+    /// <summary>
+    /// Where unlock screenshots are written. An empty setting is the Screenshots folder next to the exe.
+    /// </summary>
+    public string ScreenshotDirectory
+    {
+        get
+        {
+            Reload();
+            var folder = _settings.ScreenshotFolder;
+            if (string.IsNullOrWhiteSpace(folder))
+                return Path.Combine(ExeDir, "Screenshots");
+            return ExpandEnvironmentVariables(folder.Trim());
+        }
+    }
     public string? SteamWebApiKey { get { Reload(); return _settings.SteamWebApiKey; } }
     public string? FirecrawlApiKey { get { Reload(); return _settings.FirecrawlApiKey; } }
 
@@ -249,6 +265,10 @@ public sealed class AppConfig
 
         if (!root.TryGetProperty("remoteSyncTimeOffsetHours", out _))
             settings.RemoteSyncTimeOffsetHours = AppDefaults.RemoteSyncOffsetHours;
+
+        // Absent means on. A key that is present and false is the user turning screenshots off.
+        if (!root.TryGetProperty("screenshotOnUnlock", out _))
+            settings.ScreenshotOnUnlock = true;
     }
 
     private static void Validate(SettingsData settings)
@@ -518,6 +538,17 @@ public sealed class SettingsData
     /// </summary>
     [JsonPropertyName("remoteSyncTimeOffsetHours")]
     public int RemoteSyncTimeOffsetHours { get; set; } = AppDefaults.RemoteSyncOffsetHours;
+
+    /// <summary>
+    /// Whether a full unlock saves a PNG of the monitor the game is on. Absent reads as on.
+    /// Progress updates never save one, whether this is on or not.
+    /// </summary>
+    [JsonPropertyName("screenshotOnUnlock")]
+    public bool ScreenshotOnUnlock { get; set; }
+
+    /// <summary>Empty means the Screenshots folder next to the executable.</summary>
+    [JsonPropertyName("screenshotFolder")]
+    public string ScreenshotFolder { get; set; } = "";
 
     // --- Config generator settings (optional; used by the Add-game dialog) ---
 

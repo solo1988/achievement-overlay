@@ -118,7 +118,7 @@ public partial class AllGamesWindow : Window
         DetailSummary.Text = visibility == AchievementVisibility.All
             ? game.Summary
             : $"Показано {rows.Count} · {game.Summary}";
-        Rows.ItemsSource = rows.Select(AchievementRowView.From).ToList();
+        Rows.ItemsSource = rows.Select(row => AchievementRowView.From(row, game.GameName, game.AppId)).ToList();
         EmptyText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         EmptyText.Text = rows.Count == 0 ? "В этом фильтре нет достижений." : "";
     }

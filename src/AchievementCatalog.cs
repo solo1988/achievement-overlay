@@ -19,6 +19,7 @@ public sealed class AchievementRow
     public required string DisplayName { get; init; }
     public required string Description { get; init; }
     public string? IconPath { get; init; }
+    public string? IconGrayPath { get; init; }
     public required bool Earned { get; init; }
     public required long EarnedTime { get; init; }
     public required long Progress { get; init; }
@@ -227,6 +228,7 @@ public static class AchievementCatalog
             DisplayName = resolved?.DisplayName ?? apiName,
             Description = resolved?.Description ?? "",
             IconPath = resolved?.IconPath,
+            IconGrayPath = resolved?.IconGrayPath,
             Earned = state?.Earned ?? false,
             EarnedTime = state?.Earned == true ? state.EarnedTime : 0,
             Progress = state?.Progress ?? 0,
