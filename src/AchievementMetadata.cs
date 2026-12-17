@@ -640,11 +640,18 @@ public static class AchievementMetadata
 
         return new ResolvedAchievement
         {
+            // Russian outranks the configured language, one field at a time. A name can be russian
+            // while the description, which Steam left blank in that language, stays the configured
+            // language and then english. A plain string is not russian — nothing in it names a language.
             DisplayName = FirstNonEmpty(
+                TextInLanguage(definition?.DisplayName, "russian"),
+                TextInLanguage(inline?.DisplayName, "russian"),
                 GetDisplayText(leadingName, language),
                 GetDisplayText(fillingName, language),
                 achievementName),
             Description = FirstNonEmpty(
+                TextInLanguage(definition?.Description, "russian"),
+                TextInLanguage(inline?.Description, "russian"),
                 GetDisplayText(leadingDescription, language),
                 GetDisplayText(fillingDescription, language)),
             // Only the schema can supply an icon: writers that inline their text ship none, and the

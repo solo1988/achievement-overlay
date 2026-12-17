@@ -13,6 +13,13 @@ namespace AchievementOverlay;
 public sealed class NotificationItem
 {
     public required string AchievementName { get; init; }
+
+    /// <summary>
+    /// The English name the screenshot file is built from. The popup shows <see cref="AchievementName"/>,
+    /// which may be Russian; the file keeps the English spelling so a shot taken before that still matches.
+    /// </summary>
+    public string ScreenshotName { get; init; } = "";
+
     public required string Description { get; init; }
     public string? IconPath { get; init; }
     public required string AppId { get; init; }
@@ -106,6 +113,7 @@ public sealed class NotificationQueue : IDisposable
         {
             AppId = item.AppId,
             AchievementName = item.AchievementName,
+            ScreenshotName = item.ScreenshotName,
             Description = item.Description,
             IconPath = item.IconPath,
             SaveScreenshot = UnlockScreenshot.ShouldCapture(alreadyRecordedAsEarned: false, nowEarned: true)
@@ -156,6 +164,7 @@ public sealed class NotificationQueue : IDisposable
         {
             AppId = args.AppId,
             AchievementName = resolved.DisplayName,
+            ScreenshotName = resolved.EnglishName,
             Description = resolved.Description,
             IconPath = resolved.IconPath,
             Progress = args.Progress,
@@ -189,6 +198,7 @@ public sealed class NotificationQueue : IDisposable
         {
             AppId = args.AppId,
             AchievementName = resolved.DisplayName,
+            ScreenshotName = resolved.EnglishName,
             Description = resolved.Description,
             IconPath = resolved.IconPath
         };
@@ -270,8 +280,10 @@ public sealed class NotificationQueue : IDisposable
         if (!_captureUnlockScreenshots || !item.SaveScreenshot || item.IsProgress || !_config.ScreenshotOnUnlock)
             return;
 
-        // The folder is the appid. The file name is the text on the popup, which is already resolved.
-        var path = UnlockScreenshot.FilePath(_config.ScreenshotDirectory, item.AppId, item.AchievementName, DateTime.Now);
+        // The folder is the appid. The file keeps the English name, not the Russian text on the popup,
+        // so a shot saved under the old spelling is the same file a later lookup finds.
+        var shotName = string.IsNullOrWhiteSpace(item.ScreenshotName) ? item.AchievementName : item.ScreenshotName;
+        var path = UnlockScreenshot.FilePath(_config.ScreenshotDirectory, item.AppId, shotName, DateTime.Now);
         var timer = new DispatcherTimer { Interval = UnlockScreenshot.DelayAfterPopup };
         timer.Tick += (_, _) =>
         {

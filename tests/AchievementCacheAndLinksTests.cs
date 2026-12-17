@@ -91,6 +91,40 @@ public class AchievementSchemaCacheTests : IDisposable
     }
 
     [Fact]
+    public void Remember_RewritesACacheThatDroppedRussian_WhileTheGameFolderIsThere()
+    {
+        var schemaDir = Path.Combine(_root, "settings");
+        Directory.CreateDirectory(schemaDir);
+        var schemaPath = Path.Combine(schemaDir, "achievements.json");
+        File.WriteAllText(schemaPath, """
+            [{"name": "WIN", "displayName": {"english": "Winner", "russian": "Победитель"}, "description": {"english": "Win", "russian": "Победа"}}]
+            """);
+
+        var cache = new AchievementSchemaCache(Path.Combine(_root, "cache"));
+        var cacheFile = Path.Combine(cache.DirectoryFor("220"), "achievements.json");
+        Directory.CreateDirectory(cache.DirectoryFor("220"));
+        File.WriteAllText(cacheFile, """
+            [{"name": "WIN", "displayName": "Winner", "description": "Win", "englishName": "Winner"}]
+            """);
+        File.SetLastWriteTimeUtc(cacheFile, DateTime.UtcNow.AddMinutes(5));
+
+        var game = new GameInfo
+        {
+            AppId = "220",
+            GameName = "Demo",
+            MetadataPath = schemaPath,
+            SettingsDirs = new[] { schemaDir }
+        };
+        AchievementSchemas.For("220", game, cache);
+
+        var stored = File.ReadAllText(cacheFile);
+        Assert.Contains("Победитель", stored);
+        Assert.Contains("Победа", stored);
+        var loaded = cache.TryLoad("220");
+        Assert.Equal("Победитель", AchievementMetadata.TextInLanguage(loaded!.Definitions[0].DisplayName, "russian"));
+    }
+
+    [Fact]
     public void Remember_DoesNotCopyAgainWhenTheSchemaIsUnchanged()
     {
         var schemaDir = Path.Combine(_root, "settings");

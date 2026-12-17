@@ -431,10 +431,10 @@ internal static class Program
             // Asking each source directly for the same field the resolver just filled. This is what
             // makes the attribution an observation rather than a second copy of the precedence rule:
             // change the rule and these lines keep reporting what actually happened.
-            var schemaName = AchievementMetadata.GetDisplayText(definition?.DisplayName, language);
-            var schemaDesc = AchievementMetadata.GetDisplayText(definition?.Description, language);
-            var inlineName = AchievementMetadata.GetDisplayText(state.DisplayName, language);
-            var inlineDesc = AchievementMetadata.GetDisplayText(state.Description, language);
+            var schemaName = Shown(definition?.DisplayName, language);
+            var schemaDesc = Shown(definition?.Description, language);
+            var inlineName = Shown(state.DisplayName, language);
+            var inlineDesc = Shown(state.Description, language);
 
             var nameSource = SourceOf(resolved.DisplayName, schemaName, inlineName, name);
             var descSource = SourceOf(resolved.Description, schemaDesc, inlineDesc, nameFallback: null);
@@ -453,6 +453,16 @@ internal static class Program
     /// the truth when the rule changes, and <see cref="Unclear"/> is a signal that the resolver
     /// produced text neither source holds rather than a wrong answer stated confidently.
     /// </summary>
+    /// <summary>
+    /// What one source contributes on screen: its russian text when it has any, otherwise the
+    /// configured language. Comparing the resolver's result with this is still an observation.
+    /// </summary>
+    private static string Shown(JsonElement? element, string language)
+    {
+        var russian = AchievementMetadata.TextInLanguage(element, "russian");
+        return russian.Length > 0 ? russian : AchievementMetadata.GetDisplayText(element, language);
+    }
+
     private static string SourceOf(string resolved, string schema, string inline, string? nameFallback)
     {
         if (resolved.Length == 0)

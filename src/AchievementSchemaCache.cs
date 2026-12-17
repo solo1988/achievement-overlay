@@ -57,8 +57,12 @@ public sealed class AchievementSchemaCache
             var cacheFile = Path.Combine(cacheDir, "achievements.json");
             try
             {
+                // A newer file is not enough. An older copy may have stored only the language that
+                // was configured then, and the game folder is the only place the other languages
+                // can be read back from.
                 if (File.Exists(cacheFile) && File.Exists(schemaPath)
-                    && File.GetLastWriteTimeUtc(cacheFile) >= File.GetLastWriteTimeUtc(schemaPath))
+                    && File.GetLastWriteTimeUtc(cacheFile) >= File.GetLastWriteTimeUtc(schemaPath)
+                    && CoversLanguages(cacheFile, definitions))
                     return;
             }
             catch (IOException)
@@ -120,6 +124,74 @@ public sealed class AchievementSchemaCache
                 return null;
             }
         }
+    }
+
+    /// <summary>
+    /// True when every non-empty language the live schema carries is already in the cache.
+    /// A string where the schema has an object, or an object missing <c>russian</c>, is not.
+    /// </summary>
+    private static bool CoversLanguages(string cacheFile, IReadOnlyList<AchievementDefinition> source)
+    {
+        List<AchievementDefinition> cached;
+        try
+        {
+            cached = AchievementMetadata.ParseDefinitions(File.ReadAllText(cacheFile));
+        }
+        catch (Exception ex) when (ex is IOException or JsonException)
+        {
+            return false;
+        }
+
+        var byName = new Dictionary<string, AchievementDefinition>(StringComparer.OrdinalIgnoreCase);
+        foreach (var definition in cached)
+        {
+            if (!string.IsNullOrWhiteSpace(definition.Name))
+                byName.TryAdd(definition.Name, definition);
+        }
+
+        foreach (var definition in source)
+        {
+            if (string.IsNullOrWhiteSpace(definition.Name) || !byName.TryGetValue(definition.Name, out var stored))
+                return false;
+            if (!Covers(stored.DisplayName, definition.DisplayName) || !Covers(stored.Description, definition.Description))
+                return false;
+        }
+
+        return true;
+    }
+
+    private static bool Covers(JsonElement? stored, JsonElement? source)
+    {
+        if (source?.ValueKind != JsonValueKind.Object)
+            return true;
+
+        if (stored?.ValueKind != JsonValueKind.Object)
+            return false;
+
+        foreach (var property in source.Value.EnumerateObject())
+        {
+            if (property.Value.ValueKind != JsonValueKind.String
+                || property.NameEquals("token")
+                || string.IsNullOrWhiteSpace(property.Value.GetString()))
+                continue;
+
+            var found = false;
+            foreach (var cached in stored.Value.EnumerateObject())
+            {
+                if (cached.Value.ValueKind == JsonValueKind.String
+                    && string.Equals(cached.Name, property.Name, StringComparison.OrdinalIgnoreCase)
+                    && !string.IsNullOrWhiteSpace(cached.Value.GetString()))
+                {
+                    found = true;
+                    break;
+                }
+            }
+
+            if (!found)
+                return false;
+        }
+
+        return true;
     }
 
     private static string? CopyIcon(string metadataDir, string? relative, string iconsDir, string achievementName, bool gray)

@@ -25,17 +25,27 @@
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <DockPanel Grid.Row="0" Margin="0,0,0,16">
-                    <StackPanel DockPanel.Dock="Right" Width="280" VerticalAlignment="Center">
-                        <TextBlock x:Name="PercentText" HorizontalAlignment="Right" FontSize="42" FontWeight="SemiBold" />
-                        <TextBlock x:Name="ProgressText" HorizontalAlignment="Right" FontSize="14" Opacity="0.75" Margin="0,0,0,8" />
+                <Grid x:Name="PanelHeader" Grid.Row="0" Margin="0,0,0,16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" MinWidth="160" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                        <TextBlock x:Name="TitleText" FontSize="32" FontWeight="SemiBold"
+                                   TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                        <TextBlock x:Name="SubtitleText" FontSize="15" Opacity="0.7" Margin="0,4,0,0"
+                                   TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Width="220" VerticalAlignment="Center">
+                        <TextBlock x:Name="PercentText" HorizontalAlignment="Right" FontSize="42" FontWeight="SemiBold"
+                                   TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="ProgressText" HorizontalAlignment="Right" FontSize="14" Opacity="0.75"
+                                   Margin="0,0,0,8" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                         <ProgressBar x:Name="Progress" Height="6" Minimum="0" Maximum="1" Foreground="#F5F5F5" Background="#33FFFFFF" />
                     </StackPanel>
-                    <StackPanel VerticalAlignment="Center">
-                        <TextBlock x:Name="TitleText" FontSize="32" FontWeight="SemiBold" TextWrapping="Wrap" />
-                        <TextBlock x:Name="SubtitleText" FontSize="15" Opacity="0.7" Margin="0,4,0,0" />
-                    </StackPanel>
-                </DockPanel>
+                </Grid>
                 <StackPanel x:Name="Tabs" Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,14" />
                 <Grid Grid.Row="2">
                     <Grid.ColumnDefinitions>
