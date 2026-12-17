@@ -78,7 +78,7 @@ public class PanelNavigatorTests
         Assert.Equal(PanelTab.Tips, tabbed.Nav.Tab);
         Assert.Equal(0, tabbed.Nav.Index);
         Assert.Equal(PanelTab.Screenshots, PanelNavigator.Cycle(PanelTab.Tips, 1));
-        Assert.Equal(PanelTab.Achievements, PanelNavigator.Cycle(PanelTab.Achievements, -1));
+        Assert.Equal(PanelTab.Screenshots, PanelNavigator.Cycle(PanelTab.Achievements, -1));
     }
 
     [Fact]
