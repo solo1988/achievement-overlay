@@ -22,6 +22,12 @@
   "screenshotOnUnlock": true,
   "screenshotFolder": "",
   "loadStrategeTips": true,
+  "gamepadPanelEnabled": true,
+  "gamepadCombo": "ViewMenu",
+  "gamepadHoldMs": 500,
+  "panelShortcut": "Ctrl+Shift+O",
+  "pauseGameOnPanel": true,
+  "pauseExclusions": "",
   "strategePlatforms": ["ps5", "pc", "w10", "ps4"],
   "strategeListTemplates": [
     "https://stratege.ru/{platform}/games/{game}/trophies/spisok?nax=1&sort=1",

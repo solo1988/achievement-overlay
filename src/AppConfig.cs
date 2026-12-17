@@ -57,6 +57,12 @@ public sealed class AppConfig
     public int RemoteSyncTimeOffsetHours { get { Reload(); return _settings.RemoteSyncTimeOffsetHours; } }
     public bool ScreenshotOnUnlock { get { Reload(); return _settings.ScreenshotOnUnlock; } }
     public bool LoadStrategeTips { get { Reload(); return _settings.LoadStrategeTips; } }
+    public bool GamepadPanelEnabled { get { Reload(); return _settings.GamepadPanelEnabled; } }
+    public string GamepadCombo { get { Reload(); return string.IsNullOrWhiteSpace(_settings.GamepadCombo) ? nameof(AchievementOverlay.GamepadCombo.ViewMenu) : _settings.GamepadCombo; } }
+    public int GamepadHoldMs { get { Reload(); return _settings.GamepadHoldMs; } }
+    public string PanelShortcut { get { Reload(); return _settings.PanelShortcut ?? ""; } }
+    public bool PauseGameOnPanel { get { Reload(); return _settings.PauseGameOnPanel; } }
+    public string PauseExclusions { get { Reload(); return _settings.PauseExclusions ?? ""; } }
 
     /// <summary>
     /// Where unlock screenshots are written. An empty setting is the Screenshots folder next to the exe.
@@ -298,6 +304,21 @@ public sealed class AppConfig
 
         if (!root.TryGetProperty("loadStrategeTips", out _))
             settings.LoadStrategeTips = true;
+
+        if (!root.TryGetProperty("gamepadPanelEnabled", out _))
+            settings.GamepadPanelEnabled = true;
+        if (!root.TryGetProperty("gamepadCombo", out _) || string.IsNullOrWhiteSpace(settings.GamepadCombo))
+            settings.GamepadCombo = nameof(AchievementOverlay.GamepadCombo.ViewMenu);
+        if (!root.TryGetProperty("gamepadHoldMs", out _))
+            settings.GamepadHoldMs = 500;
+        if (!root.TryGetProperty("panelShortcut", out _))
+            settings.PanelShortcut = "Ctrl+Shift+O";
+        settings.PanelShortcut ??= "";
+        if (!root.TryGetProperty("pauseGameOnPanel", out _))
+            settings.PauseGameOnPanel = true;
+        if (!root.TryGetProperty("pauseExclusions", out _))
+            settings.PauseExclusions = "";
+        settings.PauseExclusions ??= "";
 
         if (!root.TryGetProperty("strategePlatforms", out _))
             settings.StrategePlatforms = StrategeSources.DefaultPlatforms.ToList();
@@ -596,6 +617,25 @@ public sealed class SettingsData
     /// </summary>
     [JsonPropertyName("loadStrategeTips")]
     public bool LoadStrategeTips { get; set; }
+
+    [JsonPropertyName("gamepadPanelEnabled")]
+    public bool GamepadPanelEnabled { get; set; }
+
+    [JsonPropertyName("gamepadCombo")]
+    public string GamepadCombo { get; set; } = "";
+
+    [JsonPropertyName("gamepadHoldMs")]
+    public int GamepadHoldMs { get; set; }
+
+    [JsonPropertyName("panelShortcut")]
+    public string PanelShortcut { get; set; } = "";
+
+    [JsonPropertyName("pauseGameOnPanel")]
+    public bool PauseGameOnPanel { get; set; }
+
+    /// <summary>Exe names, separated by semicolons, that the panel must not suspend.</summary>
+    [JsonPropertyName("pauseExclusions")]
+    public string PauseExclusions { get; set; } = "";
 
     /// <summary>Platforms tried, in order, when a game has no pasted list address. Absent reads as the shipped order, which includes <c>w10</c>.</summary>
     [JsonPropertyName("strategePlatforms")]

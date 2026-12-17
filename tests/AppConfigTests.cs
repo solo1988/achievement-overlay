@@ -588,6 +588,12 @@ public class AppConfigTests : IDisposable
         Assert.True(settings.ScreenshotOnUnlock);
         Assert.Equal("", settings.ScreenshotFolder);
         Assert.True(settings.LoadStrategeTips);
+        Assert.True(settings.GamepadPanelEnabled);
+        Assert.Equal(nameof(GamepadCombo.ViewMenu), settings.GamepadCombo);
+        Assert.Equal(500, settings.GamepadHoldMs);
+        Assert.Equal("Ctrl+Shift+O", settings.PanelShortcut);
+        Assert.True(settings.PauseGameOnPanel);
+        Assert.Equal("", settings.PauseExclusions);
         Assert.Equal(StrategeSources.DefaultPlatforms, settings.StrategePlatforms);
         Assert.Equal(StrategeSources.DefaultTemplates, settings.StrategeListTemplates);
         Assert.NotNull(settings.StrategeGameUrls);

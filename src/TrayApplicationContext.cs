@@ -36,6 +36,9 @@ public sealed class TrayApplicationContext : ApplicationContext
     private GlobalHotkey? _hotkey;
     private GlobalHotkey? _gameHotkey;
     private GlobalHotkey? _allGamesHotkey;
+    private GlobalHotkey? _panelHotkey;
+    private OverlayController? _panel;
+    private const int PanelHotkeyId = 4;
     private GameAchievementsWindow? _gameWindow;
     private AllGamesWindow? _allGamesWindow;
 
@@ -160,6 +163,10 @@ public sealed class TrayApplicationContext : ApplicationContext
         _allGamesItem = new ToolStripMenuItem("All games");
         _allGamesItem.Click += (_, _) => ToggleAllGames();
 
+        _panel = new OverlayController(
+            _config,
+            LoadPanelGames,
+            () => RunningGame.MatchInstall(AppUtilities.GetForegroundProcessPath(), KnownInstalls()));
         RebuildHotkeys();
 
         var addGameItem = new ToolStripMenuItem("Add game…");
@@ -545,6 +552,7 @@ public sealed class TrayApplicationContext : ApplicationContext
         WarnOne(changed, nameof(SettingsData.RecentAchievementsShortcut), _config.RecentAchievementsShortcut, _hotkey, "the recent achievements panel");
         WarnOne(changed, nameof(SettingsData.GameAchievementsShortcut), _config.GameAchievementsShortcut, _gameHotkey, "the current-game list");
         WarnOne(changed, nameof(SettingsData.AllGamesShortcut), _config.AllGamesShortcut, _allGamesHotkey, "the all-games window");
+        WarnOne(changed, nameof(SettingsData.PanelShortcut), _config.PanelShortcut, _panelHotkey, "the gamepad panel");
     }
 
     private static void WarnOne(
@@ -574,6 +582,9 @@ public sealed class TrayApplicationContext : ApplicationContext
 
         if (result.StartWithWindows != _startWithWindowsEnabled)
             ApplyStartWithWindows(result.StartWithWindows);
+
+        if (_config.GamepadPanelEnabled)
+            _panel?.StartPolling();
 
         // The shortcuts need no work here: OpenSettingsDialog suspends them for the dialog's
         // lifetime and re-registers from config on the way out, which covers a changed value too.
@@ -628,6 +639,8 @@ public sealed class TrayApplicationContext : ApplicationContext
         _hotkey = Register(_recentItem, RecentHotkeyId, _config.RecentAchievementsShortcut, () => _recentDisplay.Toggle());
         _gameHotkey = Register(_gameItem, GameAchievementsHotkeyId, _config.GameAchievementsShortcut, ToggleGameAchievements);
         _allGamesHotkey = Register(_allGamesItem, AllGamesHotkeyId, _config.AllGamesShortcut, ToggleAllGames);
+        _panelHotkey?.Dispose();
+        _panelHotkey = new GlobalHotkey(PanelHotkeyId, _config.PanelShortcut ?? "", () => _panel?.Toggle());
     }
 
     private void SuspendHotkeys()
@@ -638,6 +651,8 @@ public sealed class TrayApplicationContext : ApplicationContext
         _gameHotkey = null;
         _allGamesHotkey?.Dispose();
         _allGamesHotkey = null;
+        _panelHotkey?.Dispose();
+        _panelHotkey = null;
     }
 
     private static GlobalHotkey Register(ToolStripMenuItem item, int id, string shortcut, Action onPressed)
@@ -706,6 +721,16 @@ public sealed class TrayApplicationContext : ApplicationContext
             _gameWindow = null;
         }
     }
+
+    private IReadOnlyList<GameAchievementList> LoadPanelGames()
+        => SteamStoreNames.Apply(
+            AchievementLibrary.Load(_gameCache.GetAll(), _config.GseSavesPaths, _config.Language, AchievementSchemaCache.Default),
+            _gameNames.Snapshot());
+
+    private List<KnownInstall> KnownInstalls()
+        => _gameCache.GetAll()
+            .Select(game => new KnownInstall(game.AppId, RunningGame.InstallRoot(game.GameName, game.MetadataPath)))
+            .ToList();
 
     private RunningGameChoice DetectRunningGame()
     {
@@ -823,6 +848,8 @@ public sealed class TrayApplicationContext : ApplicationContext
             _trayIcon.Visible = false;
             _trayIcon.Dispose();
             CloseLists();
+            _panel?.Dispose();
+            _panel = null;
             _sync?.Dispose();
             StrategeTipService.Current?.Dispose();
             StrategeTipService.Current = null;

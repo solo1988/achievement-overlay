@@ -4,7 +4,7 @@
 
 *Steam-style achievement popups for games running in the Goldberg Steam Emulator.*
 
-A Windows background app that sits in the system tray. The emulator records every unlock in a JSON file; Achievement Overlay watches those files and slides a Steam-style popup over the game the moment one changes. It never touches the game process — no hooking, no injection — so it works even with games that reject an in-game overlay, such as Red Dead Redemption.
+A Windows background app that sits in the system tray. The emulator records every unlock in a JSON file; Achievement Overlay watches those files and slides a Steam-style popup over the game the moment one changes. It does not hook or inject into the game. The optional gamepad panel can pause the foreground process while the panel is open, and resumes it when the panel closes.
 
 ![Achievement notification](docs/screenshots/sample-notification.png)
 
@@ -27,6 +27,7 @@ A Windows background app that sits in the system tray. The emulator records ever
 - **Per-game settings** — a game that arrived with its own `steam_settings/` can supply its unlock sound, display duration and font, for that game only
 - **Settings window** — every option has a field, and saving applies it straight away without a restart
 - **Report a problem** — collects one game's settings, log and achievement files into a single file you read before attaching it to an issue, with your other games and any API keys left out
+- **Gamepad panel** — hold View+Menu (or press Ctrl+Shift+O) for a PS5-style panel over the game: achievements, stratege tips, screenshots. A keyboard does the same as the controller. Borderless windowed is required; exclusive fullscreen cannot show it
 - **Start with Windows** option
 
 ## Hotkeys
@@ -36,8 +37,21 @@ A Windows background app that sits in the system tray. The emulator records ever
 | Recent achievements | Ctrl+Shift+H | Settings → General |
 | Current game achievements | Ctrl+Shift+J | Settings → General |
 | All games | Ctrl+Shift+G | Settings → General |
+| Gamepad panel | Ctrl+Shift+O, or hold View+Menu for 500 ms | Settings → General, «Панель и геймпад» |
 
 Click the shortcut field and press a combination; Backspace clears it. The tray menu still opens each list. Esc closes a list that is open. The current-game list also closes with Esc while a game has focus.
+
+## Gamepad panel
+
+Settings → General, «Панель и геймпад». It is on by default.
+
+The controller is read as a standard Xbox pad (XInput). A Flydigi Vader 4 Pro does that in XInput mode. In Flydigi Space Station, map an M-button to View+Menu (Back+Start) if you want one paddle to open the panel. The Guide button is not used. Other openings are LB+RB+View, View held, Menu held, or LB+RB. The same panel opens and closes with Ctrl+Shift+O.
+
+D-pad, the left stick, or the arrow keys move the highlight. A or Enter opens. B or Esc goes back, and closes the panel from the top level. LB/RB or Q/E switch Ачивки / Подсказки / Скриншоты. The triggers or Page Up / Page Down scroll a long tip. The bottom of the panel shows the Xbox glyphs, or the keyboard hints after a key press.
+
+When a tracked game is the foreground window, the panel sits over that monitor and shows that game. Otherwise it is the library. «Ставить игру на паузу при открытии панели» suspends the foreground process and resumes it when the panel closes, including after a crash on the next start. Explorer, this app, and the exe names in «Не ставить на паузу» are left running.
+
+Exclusive fullscreen cannot show a window over the game. Use borderless windowed.
 
 The current-game list prefers the game in front. If that window is not a tracked game, it uses a tracked game that is running, then the game that last updated an achievement this session, then the unlock file written most recently.
 
