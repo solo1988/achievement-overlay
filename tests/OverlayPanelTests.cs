@@ -74,11 +74,68 @@ public class PanelNavigatorTests
         nav = PanelNavigator.Apply(nav, PanelCommand.Up, 5, 1, false, 10).Nav;
         Assert.Equal(0, nav.Index);
 
-        var tabbed = PanelNavigator.Apply(nav with { Index = 3 }, PanelCommand.NextTab, 5, 1, false, 10);
+        var filtered = PanelNavigator.Apply(nav with { Index = 3 }, PanelCommand.NextTab, 5, 1, false, 10);
+        Assert.Equal(PanelFilter.Obtained, filtered.Nav.Filter);
+        Assert.Equal(0, filtered.Nav.Index);
+        Assert.False(filtered.Nav.Expanded);
+
+        var library = new PanelNav(true, PanelTab.Achievements, 2, 0);
+        var tabbed = PanelNavigator.Apply(library, PanelCommand.NextTab, 5, 4, false, 10);
         Assert.Equal(PanelTab.Tips, tabbed.Nav.Tab);
-        Assert.Equal(0, tabbed.Nav.Index);
         Assert.Equal(PanelTab.Screenshots, PanelNavigator.Cycle(PanelTab.Tips, 1));
         Assert.Equal(PanelTab.Screenshots, PanelNavigator.Cycle(PanelTab.Achievements, -1));
+    }
+
+    [Fact]
+    public void ExpandingARow_CollapsesOnBack_AndOnlyThenCloses()
+    {
+        var open = new PanelNav(false, PanelTab.Achievements, 1, 0, Expanded: true);
+        var collapsed = PanelNavigator.Apply(open, PanelCommand.Back, 4, 1, false, 0);
+        Assert.False(collapsed.Close);
+        Assert.False(collapsed.Nav.Expanded);
+        Assert.True(PanelNavigator.Apply(collapsed.Nav, PanelCommand.Back, 4, 1, false, 0).Close);
+    }
+
+    [Fact]
+    public void InGameList_IsTheFullCatalog_UnderTheSameFilterAsTheListWindow()
+    {
+        var rows = new List<AchievementRow>();
+        for (var i = 0; i < 20; i++)
+        {
+            rows.Add(new AchievementRow
+            {
+                ApiName = "A" + i,
+                DisplayName = "Name " + i,
+                Description = "Desc " + i,
+                Earned = i < 7,
+                EarnedTime = i < 7 ? 1_700_000_000 + i : 0,
+                Progress = 0,
+                MaxProgress = 0,
+                HasProgress = false
+            });
+        }
+
+        var game = new GameAchievementList { AppId = "1", GameName = "Game", Achievements = rows };
+        Assert.Equal(20, PanelNavigator.Rows(game, PanelFilter.All).Count);
+        Assert.Equal(AchievementCatalog.Filter(rows, AchievementVisibility.Obtained).Count, PanelNavigator.Rows(game, PanelFilter.Obtained).Count);
+        Assert.Equal(13, PanelNavigator.Rows(game, PanelFilter.NotObtained).Count);
+        Assert.Equal(PanelFilter.NotObtained, PanelNavigator.CycleFilter(PanelFilter.All, -1));
+
+        var locked = new AchievementRow
+        {
+            ApiName = "L", DisplayName = "Locked", Description = "", Earned = false,
+            EarnedTime = 0, Progress = 1, MaxProgress = 4, HasProgress = true,
+            IconPath = "color.png", IconGrayPath = "gray.png"
+        };
+        var earned = new AchievementRow
+        {
+            ApiName = "E", DisplayName = "Earned", Description = "", Earned = true,
+            EarnedTime = 1_700_000_000, Progress = 0, MaxProgress = 0, HasProgress = false,
+            IconPath = "color.png", IconGrayPath = "gray.png"
+        };
+        Assert.Equal("gray.png", AchievementRowView.ChooseIconPath(locked));
+        Assert.Equal("color.png", AchievementRowView.ChooseIconPath(earned));
+        Assert.Null(AchievementRowView.LoadIcon("not-a-rooted-path"));
     }
 
     [Fact]
@@ -105,11 +162,11 @@ public class PanelNavigatorTests
     [Fact]
     public void TriggersScrollAndClamp()
     {
-        var nav = new PanelNav(false, PanelTab.Tips, 0, 0);
-        var down = PanelNavigator.Apply(nav, PanelCommand.ScrollDown, 1, 1, false, 3);
-        Assert.Equal(1, down.Nav.Scroll);
-        var capped = PanelNavigator.Apply(down.Nav with { Scroll = 3 }, PanelCommand.ScrollDown, 1, 1, false, 3);
-        Assert.Equal(3, capped.Nav.Scroll);
+        var nav = new PanelNav(false, PanelTab.Achievements, 0, 0);
+        var down = PanelNavigator.Apply(nav, PanelCommand.ScrollDown, 20, 1, false, 3);
+        Assert.Equal(5, down.Nav.Index);
+        var capped = PanelNavigator.Apply(nav with { Index = 18 }, PanelCommand.ScrollDown, 20, 1, false, 3);
+        Assert.Equal(19, capped.Nav.Index);
     }
 }
 

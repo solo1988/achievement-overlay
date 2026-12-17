@@ -148,7 +148,7 @@ public sealed class AchievementRowView : INotifyPropertyChanged
     public static string? ChooseIconPath(AchievementRow row)
         => row.Earned ? row.IconPath : row.IconGrayPath ?? row.IconPath;
 
-    private static ImageSource? LoadIcon(string? path)
+    public static ImageSource? LoadIcon(string? path)
     {
         if (string.IsNullOrEmpty(path) || !Path.IsPathRooted(path) || !File.Exists(path))
             return null;
