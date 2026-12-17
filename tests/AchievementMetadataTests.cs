@@ -683,6 +683,56 @@ public class AchievementMetadataTests : IDisposable
     }
 
     [Fact]
+    public void ResolvePreferringSchema_RussianOutranksTheConfiguredLanguage_PerField()
+    {
+        // The default language is english. A schema that also carries russian used to show the
+        // english, because GetDisplayText asks for the configured key first. The name and the
+        // description are separate: a redacted russian description falls through to the setting,
+        // then to english. The english string stays on the result for matching, not for display.
+        var states = AchievementMetadata.ParseUnlockStates(
+            """
+            {"A": {"earned": 1,
+                   "displayName": {"english": "Inline name", "russian": "Встроенное имя"},
+                   "description": {"english": "Inline description."}}}
+            """);
+        var definitions = AchievementMetadata.ParseDefinitions(
+            """
+            [{"name": "A",
+              "displayName": {"english": "Schema name", "german": "Schema-Name", "russian": "Имя схемы"},
+              "description": {"english": "Schema description.", "german": "Schema-Beschreibung."}}]
+            """);
+
+        var resolved = AchievementMetadata.ResolvePreferringSchema(
+            states["A"], definitions, _tempDir, "A", "english");
+
+        Assert.NotNull(resolved);
+        Assert.Equal("Имя схемы", resolved.DisplayName);
+        Assert.Equal("Schema description.", resolved.Description);
+        Assert.Equal("Schema name", resolved.EnglishName);
+
+        var german = AchievementMetadata.ResolvePreferringSchema(
+            states["A"], definitions, _tempDir, "A", "german");
+        Assert.Equal("Имя схемы", german!.DisplayName);
+        Assert.Equal("Schema-Beschreibung.", german.Description);
+    }
+
+    [Fact]
+    public void ResolvePreferringSchema_RussianOnlyOnTheUnlockFile_StillShows()
+    {
+        var states = AchievementMetadata.ParseUnlockStates(
+            """{"A": {"earned": 1, "displayName": {"english": "Inline name", "russian": "Встроенное имя"}, "description": {"russian": "Описание"}}}""");
+        var definitions = AchievementMetadata.ParseDefinitions(
+            """[{"name": "A", "displayName": {"english": "Schema name"}, "description": {"english": "Schema description."}}]""");
+
+        var resolved = AchievementMetadata.ResolvePreferringSchema(
+            states["A"], definitions, _tempDir, "A", "english");
+
+        Assert.Equal("Встроенное имя", resolved!.DisplayName);
+        Assert.Equal("Описание", resolved.Description);
+        Assert.Equal("Schema name", resolved.EnglishName);
+    }
+
+    [Fact]
     public void ResolvePreferringSchema_MultiLanguageInlineText_HonoursLanguage()
     {
         var states = AchievementMetadata.ParseUnlockStates(
