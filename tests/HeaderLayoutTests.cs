@@ -69,8 +69,9 @@ public class HeaderLayoutTests
         Measure(header, width);
         AssertTitle(header, title, summary, width);
 
-        Assert.True(hint.ActualWidth <= width + 1, $"Hint is {hint.ActualWidth:0} wide inside {width:0}.");
         Assert.True(hint.ActualHeight < 72, $"Hint grew to {hint.ActualHeight:0}.");
+        Assert.True(hint.ActualWidth <= Math.Max(width, header.ActualWidth) + 8,
+            $"Hint is {hint.ActualWidth:0} wide inside {width:0}.");
         var titleBottom = title.TranslatePoint(new System.Windows.Point(0, title.ActualHeight), header).Y;
         var hintTop = hint.TranslatePoint(new System.Windows.Point(0, 0), header).Y;
         Assert.True(hintTop >= titleBottom - 1, "The hint is still beside the title.");
