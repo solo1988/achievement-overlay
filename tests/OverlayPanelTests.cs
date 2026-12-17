@@ -52,6 +52,7 @@ public class ComboDetectorTests
     {
         var edges = ComboDetector.Edges(GamepadButtons.None, GamepadButtons.A);
         Assert.Equal(new[] { PanelCommand.Confirm }, edges);
+        Assert.Equal(new[] { PanelCommand.NextLink }, ComboDetector.Edges(GamepadButtons.None, GamepadButtons.Y));
         Assert.Empty(ComboDetector.Edges(GamepadButtons.A, GamepadButtons.A));
 
         var stick = new StickRepeater();
@@ -77,7 +78,7 @@ public class PanelNavigatorTests
         var filtered = PanelNavigator.Apply(nav with { Index = 3 }, PanelCommand.NextTab, 5, 1, false, 10);
         Assert.Equal(PanelFilter.Obtained, filtered.Nav.Filter);
         Assert.Equal(0, filtered.Nav.Index);
-        Assert.False(filtered.Nav.Expanded);
+        Assert.Equal(PanelPane.List, filtered.Nav.Pane);
 
         var library = new PanelNav(true, PanelTab.Achievements, 2, 0);
         var tabbed = PanelNavigator.Apply(library, PanelCommand.NextTab, 5, 4, false, 10);
@@ -87,13 +88,70 @@ public class PanelNavigatorTests
     }
 
     [Fact]
-    public void ExpandingARow_CollapsesOnBack_AndOnlyThenCloses()
+    public void FilterOrder_StartsOnNotObtained_ThenObtained_ThenAll()
     {
-        var open = new PanelNav(false, PanelTab.Achievements, 1, 0, Expanded: true);
-        var collapsed = PanelNavigator.Apply(open, PanelCommand.Back, 4, 1, false, 0);
-        Assert.False(collapsed.Close);
-        Assert.False(collapsed.Nav.Expanded);
-        Assert.True(PanelNavigator.Apply(collapsed.Nav, PanelCommand.Back, 4, 1, false, 0).Close);
+        Assert.Equal(
+            new[] { PanelFilter.NotObtained, PanelFilter.Obtained, PanelFilter.All },
+            PanelNavigator.FilterOrder);
+        Assert.Equal(PanelFilter.NotObtained, new PanelNav(false, PanelTab.Achievements, 0, 0).Filter);
+
+        Assert.Equal(PanelFilter.Obtained, PanelNavigator.CycleFilter(PanelFilter.NotObtained, 1));
+        Assert.Equal(PanelFilter.All, PanelNavigator.CycleFilter(PanelFilter.Obtained, 1));
+        Assert.Equal(PanelFilter.NotObtained, PanelNavigator.CycleFilter(PanelFilter.All, 1));
+        Assert.Equal(PanelFilter.All, PanelNavigator.CycleFilter(PanelFilter.NotObtained, -1));
+
+        var empty = PanelNavigator.Apply(new PanelNav(false, PanelTab.Achievements, 0, 0), PanelCommand.Down, 0, 1, false, 0);
+        Assert.Equal(PanelFilter.NotObtained, empty.Nav.Filter);
+        Assert.False(empty.Close);
+    }
+
+    [Fact]
+    public void DetailsPane_ScrollsAndCyclesLinks_AndBackReturnsToTheList()
+    {
+        var list = new PanelNav(false, PanelTab.Achievements, 2, 0);
+        var entered = PanelNavigator.Apply(list, PanelCommand.Right, 10, 1, false, 100, linkCount: 3);
+        Assert.Equal(PanelPane.Details, entered.Nav.Pane);
+        Assert.Equal(2, entered.Nav.Index);
+        Assert.Equal(-1, entered.Nav.LinkIndex);
+        Assert.False(entered.Confirm);
+
+        var byA = PanelNavigator.Apply(list, PanelCommand.Confirm, 10, 1, false, 100, linkCount: 3);
+        Assert.Equal(PanelPane.Details, byA.Nav.Pane);
+        Assert.False(byA.OpenLink);
+
+        var moved = PanelNavigator.Apply(list, PanelCommand.Down, 10, 1, false, 100);
+        Assert.Equal(3, moved.Nav.Index);
+        Assert.Equal(PanelPane.List, moved.Nav.Pane);
+
+        var scrolled = PanelNavigator.Apply(entered.Nav, PanelCommand.Down, 10, 1, false, 100, 3);
+        Assert.Equal(1, scrolled.Nav.Scroll);
+        Assert.Equal(2, scrolled.Nav.Index);
+        Assert.Equal(PanelPane.Details, scrolled.Nav.Pane);
+
+        var page = PanelNavigator.Apply(entered.Nav, PanelCommand.ScrollDown, 10, 1, false, 100, 3, page: 8);
+        Assert.Equal(8, page.Nav.Scroll);
+
+        var first = PanelNavigator.Apply(entered.Nav, PanelCommand.NextLink, 10, 1, false, 100, 3);
+        Assert.Equal(0, first.Nav.LinkIndex);
+        var second = PanelNavigator.Apply(first.Nav, PanelCommand.NextLink, 10, 1, false, 100, 3);
+        Assert.Equal(1, second.Nav.LinkIndex);
+        var wrapped = PanelNavigator.Apply(first.Nav, PanelCommand.PreviousLink, 10, 1, false, 100, 3);
+        Assert.Equal(2, wrapped.Nav.LinkIndex);
+
+        var open = PanelNavigator.Apply(first.Nav, PanelCommand.Confirm, 10, 1, false, 100, 3);
+        Assert.True(open.OpenLink);
+        Assert.False(open.Close);
+
+        var filterStays = PanelNavigator.Apply(entered.Nav, PanelCommand.NextTab, 10, 1, false, 100, 3);
+        Assert.Equal(PanelFilter.NotObtained, filterStays.Nav.Filter);
+        Assert.Equal(PanelPane.Details, filterStays.Nav.Pane);
+
+        var returned = PanelNavigator.Apply(entered.Nav, PanelCommand.Left, 10, 1, false, 100, 3);
+        Assert.Equal(PanelPane.List, returned.Nav.Pane);
+        Assert.False(returned.Close);
+        var byB = PanelNavigator.Apply(entered.Nav, PanelCommand.Back, 10, 1, false, 100, 3);
+        Assert.Equal(PanelPane.List, byB.Nav.Pane);
+        Assert.True(PanelNavigator.Apply(byB.Nav, PanelCommand.Back, 10, 1, false, 100, 3).Close);
     }
 
     [Fact]
@@ -119,7 +177,7 @@ public class PanelNavigatorTests
         Assert.Equal(20, PanelNavigator.Rows(game, PanelFilter.All).Count);
         Assert.Equal(AchievementCatalog.Filter(rows, AchievementVisibility.Obtained).Count, PanelNavigator.Rows(game, PanelFilter.Obtained).Count);
         Assert.Equal(13, PanelNavigator.Rows(game, PanelFilter.NotObtained).Count);
-        Assert.Equal(PanelFilter.NotObtained, PanelNavigator.CycleFilter(PanelFilter.All, -1));
+        Assert.Equal(PanelFilter.Obtained, PanelNavigator.CycleFilter(PanelFilter.All, -1));
 
         var locked = new AchievementRow
         {
@@ -163,8 +221,9 @@ public class PanelNavigatorTests
     public void TriggersScrollAndClamp()
     {
         var nav = new PanelNav(false, PanelTab.Achievements, 0, 0);
-        var down = PanelNavigator.Apply(nav, PanelCommand.ScrollDown, 20, 1, false, 3);
+        var down = PanelNavigator.Apply(nav, PanelCommand.ScrollDown, 20, 1, false, 3, page: 5);
         Assert.Equal(5, down.Nav.Index);
+        Assert.Equal(PanelPane.List, down.Nav.Pane);
         var capped = PanelNavigator.Apply(nav with { Index = 18 }, PanelCommand.ScrollDown, 20, 1, false, 3);
         Assert.Equal(19, capped.Nav.Index);
     }

@@ -25,8 +25,17 @@ public enum PanelCommand
     Back,
     NextTab,
     PreviousTab,
+    NextLink,
+    PreviousLink,
     ScrollDown,
     ScrollUp
+}
+
+/// <summary>Which side of the in-game panel has the pad. The library grid does not use this.</summary>
+public enum PanelPane
+{
+    List,
+    Details
 }
 
 /// <summary>Where the highlight sits. Library is the game grid; a game view is the three tabs.</summary>
@@ -35,10 +44,11 @@ public readonly record struct PanelNav(
     PanelTab Tab,
     int Index,
     int Scroll,
-    PanelFilter Filter = PanelFilter.All,
-    bool Expanded = false);
+    PanelFilter Filter = PanelFilter.NotObtained,
+    PanelPane Pane = PanelPane.List,
+    int LinkIndex = -1);
 
-public readonly record struct PanelMove(PanelNav Nav, bool Close, bool Confirm);
+public readonly record struct PanelMove(PanelNav Nav, bool Close, bool Confirm, bool OpenLink = false);
 
 /// <summary>
 /// Keyboard and gamepad share this. A list is one column. A game grid uses <paramref name="columns"/>.
@@ -52,16 +62,53 @@ public static class PanelNavigator
         int count,
         int columns,
         bool openedFromLibrary,
-        int maxScroll)
+        int maxScroll,
+        int linkCount = 0,
+        int page = 8)
     {
         columns = Math.Max(1, columns);
         maxScroll = Math.Max(0, maxScroll);
+        page = Math.Max(1, page);
         var index = count <= 0 ? 0 : Math.Clamp(nav.Index, 0, count - 1);
         var scroll = Math.Clamp(nav.Scroll, 0, maxScroll);
         nav = nav with { Index = index, Scroll = scroll };
+        var inDetails = !nav.Library && nav.Pane == PanelPane.Details;
 
         switch (command)
         {
+            case PanelCommand.Left when inDetails:
+            case PanelCommand.Back when inDetails:
+                return new PanelMove(nav with { Pane = PanelPane.List, LinkIndex = -1 }, false, false);
+            case PanelCommand.Right when !nav.Library && nav.Pane == PanelPane.List:
+            case PanelCommand.Confirm when !nav.Library && nav.Pane == PanelPane.List:
+                return new PanelMove(EnterDetails(nav), false, false);
+            case PanelCommand.Up when inDetails:
+                return new PanelMove(nav with { Scroll = Math.Max(0, scroll - 1) }, false, false);
+            case PanelCommand.Down when inDetails:
+                return new PanelMove(nav with { Scroll = Math.Min(maxScroll, scroll + 1) }, false, false);
+            case PanelCommand.ScrollUp when inDetails:
+                return new PanelMove(nav with { Scroll = Math.Max(0, scroll - page) }, false, false);
+            case PanelCommand.ScrollDown when inDetails:
+                return new PanelMove(nav with { Scroll = Math.Min(maxScroll, scroll + page) }, false, false);
+            case PanelCommand.NextLink when inDetails && linkCount > 0:
+                return new PanelMove(nav with { LinkIndex = NextLink(nav.LinkIndex, linkCount, 1) }, false, false);
+            case PanelCommand.PreviousLink when inDetails && linkCount > 0:
+                return new PanelMove(nav with { LinkIndex = NextLink(nav.LinkIndex, linkCount, -1) }, false, false);
+            case PanelCommand.Confirm when inDetails && nav.LinkIndex >= 0 && linkCount > 0:
+                return new PanelMove(nav, false, false, true);
+            case PanelCommand.Confirm when inDetails:
+                return new PanelMove(nav, false, true);
+            case PanelCommand.NextTab when nav.Library:
+                return new PanelMove(nav with { Tab = Cycle(nav.Tab, 1), Index = 0, Scroll = 0, Pane = PanelPane.List, LinkIndex = -1 }, false, false);
+            case PanelCommand.PreviousTab when nav.Library:
+                return new PanelMove(nav with { Tab = Cycle(nav.Tab, -1), Index = 0, Scroll = 0, Pane = PanelPane.List, LinkIndex = -1 }, false, false);
+            case PanelCommand.NextTab when inDetails:
+            case PanelCommand.PreviousTab when inDetails:
+                return new PanelMove(nav, false, false);
+            case PanelCommand.NextTab:
+                return new PanelMove(nav with { Filter = CycleFilter(nav.Filter, 1), Index = 0, Scroll = 0, Pane = PanelPane.List, LinkIndex = -1 }, false, false);
+            case PanelCommand.PreviousTab:
+                return new PanelMove(nav with { Filter = CycleFilter(nav.Filter, -1), Index = 0, Scroll = 0, Pane = PanelPane.List, LinkIndex = -1 }, false, false);
             case PanelCommand.Left:
                 if (columns > 1 && index > 0)
                     index--;
@@ -80,26 +127,16 @@ public static class PanelNavigator
                     break;
                 index = columns > 1 ? Math.Min(count - 1, index + columns) : Math.Min(count - 1, index + 1);
                 break;
-            case PanelCommand.NextTab when nav.Library:
-                return new PanelMove(nav with { Tab = Cycle(nav.Tab, 1), Index = 0, Scroll = 0, Expanded = false }, false, false);
-            case PanelCommand.PreviousTab when nav.Library:
-                return new PanelMove(nav with { Tab = Cycle(nav.Tab, -1), Index = 0, Scroll = 0, Expanded = false }, false, false);
-            case PanelCommand.NextTab:
-                return new PanelMove(nav with { Filter = CycleFilter(nav.Filter, 1), Index = 0, Scroll = 0, Expanded = false }, false, false);
-            case PanelCommand.PreviousTab:
-                return new PanelMove(nav with { Filter = CycleFilter(nav.Filter, -1), Index = 0, Scroll = 0, Expanded = false }, false, false);
             case PanelCommand.ScrollDown when !nav.Library:
-                index = count == 0 ? 0 : Math.Min(count - 1, index + 5);
-                return new PanelMove(nav with { Index = index, Expanded = false }, false, false);
+                index = count == 0 ? 0 : Math.Min(count - 1, index + page);
+                return new PanelMove(nav with { Index = index, Pane = PanelPane.List, LinkIndex = -1 }, false, false);
             case PanelCommand.ScrollUp when !nav.Library:
-                index = count == 0 ? 0 : Math.Max(0, index - 5);
-                return new PanelMove(nav with { Index = index, Expanded = false }, false, false);
+                index = count == 0 ? 0 : Math.Max(0, index - page);
+                return new PanelMove(nav with { Index = index, Pane = PanelPane.List, LinkIndex = -1 }, false, false);
             case PanelCommand.ScrollDown:
-                return new PanelMove(nav with { Scroll = Math.Min(maxScroll, scroll + 4) }, false, false);
+                return new PanelMove(nav with { Scroll = Math.Min(maxScroll, scroll + page) }, false, false);
             case PanelCommand.ScrollUp:
-                return new PanelMove(nav with { Scroll = Math.Max(0, scroll - 4) }, false, false);
-            case PanelCommand.Back when nav.Expanded:
-                return new PanelMove(nav with { Expanded = false }, false, false);
+                return new PanelMove(nav with { Scroll = Math.Max(0, scroll - page) }, false, false);
             case PanelCommand.Back:
                 if (!nav.Library && openedFromLibrary)
                     return new PanelMove(new PanelNav(true, PanelTab.Achievements, 0, 0), false, false);
@@ -111,6 +148,22 @@ public static class PanelNavigator
         return new PanelMove(nav with { Index = index }, false, false);
     }
 
+    private static PanelNav EnterDetails(PanelNav nav)
+        => nav with { Pane = PanelPane.Details, Scroll = 0, LinkIndex = -1 };
+
+    /// <summary>From no link, the first step lands on the end the direction points at.</summary>
+    public static int NextLink(int current, int count, int delta)
+    {
+        if (count <= 0)
+            return -1;
+        if (current < 0)
+            return delta < 0 ? count - 1 : 0;
+        var next = (current + delta) % count;
+        if (next < 0)
+            next += count;
+        return next;
+    }
+
     public static PanelTab Cycle(PanelTab tab, int delta)
     {
         var count = 3;
@@ -120,12 +173,18 @@ public static class PanelNavigator
         return (PanelTab)next;
     }
 
+    /// <summary>Неполученные, then Полученные, then Все. The panel opens on the first.</summary>
+    public static readonly PanelFilter[] FilterOrder = [PanelFilter.NotObtained, PanelFilter.Obtained, PanelFilter.All];
+
     public static PanelFilter CycleFilter(PanelFilter filter, int delta)
     {
-        var next = ((int)filter + delta) % 3;
+        var index = Array.IndexOf(FilterOrder, filter);
+        if (index < 0)
+            index = 0;
+        var next = (index + delta) % FilterOrder.Length;
         if (next < 0)
-            next += 3;
-        return (PanelFilter)next;
+            next += FilterOrder.Length;
+        return FilterOrder[next];
     }
 
     public static AchievementVisibility ToVisibility(PanelFilter filter) => filter switch

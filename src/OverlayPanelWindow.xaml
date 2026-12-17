@@ -13,7 +13,7 @@
             </Image.Effect>
         </Image>
         <Border x:Name="Scrim" Background="#C2080A10" />
-        <Border x:Name="Panel" Margin="36" CornerRadius="20" Padding="28,22"
+        <Border x:Name="Panel" Margin="36" CornerRadius="20" Padding="28,22" ClipToBounds="True"
                 Background="#CC101218" BorderBrush="#33FFFFFF" BorderThickness="1">
             <Border.RenderTransform>
                 <TranslateTransform x:Name="PanelShift" Y="28" />
@@ -37,9 +37,26 @@
                     </StackPanel>
                 </DockPanel>
                 <StackPanel x:Name="Tabs" Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,14" />
-                <ScrollViewer x:Name="CardScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                    <StackPanel x:Name="Cards" />
-                </ScrollViewer>
+                <Grid Grid.Row="2">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition x:Name="DetailColumn" Width="2*" />
+                    </Grid.ColumnDefinitions>
+                    <Border x:Name="ListPane" Grid.Column="0" Margin="0,0,16,0" CornerRadius="16" Padding="8" BorderThickness="2">
+                        <ScrollViewer x:Name="CardScroll" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled"
+                                      PanningMode="VerticalOnly" ClipToBounds="True" CanContentScroll="False"
+                                      RequestBringIntoView="OnBringIntoView" ScrollChanged="OnScrolled">
+                            <StackPanel x:Name="Cards" />
+                        </ScrollViewer>
+                    </Border>
+                    <Border x:Name="DetailPane" Grid.Column="1" CornerRadius="16" Padding="16" BorderThickness="2">
+                        <ScrollViewer x:Name="DetailScroll" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled"
+                                      PanningMode="VerticalOnly" ClipToBounds="True" CanContentScroll="False"
+                                      RequestBringIntoView="OnBringIntoView" ScrollChanged="OnScrolled">
+                            <StackPanel x:Name="Detail" />
+                        </ScrollViewer>
+                    </Border>
+                </Grid>
                 <TextBlock x:Name="Hints" Grid.Row="3" Margin="0,14,0,0" FontSize="14" HorizontalAlignment="Right" Opacity="0.9" />
             </Grid>
         </Border>
