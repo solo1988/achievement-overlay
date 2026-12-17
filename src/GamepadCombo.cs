@@ -95,6 +95,7 @@ public sealed class ComboDetector
 
         Rise(GamepadButtons.A, PanelCommand.Confirm);
         Rise(GamepadButtons.B, PanelCommand.Back);
+        Rise(GamepadButtons.Y, PanelCommand.NextLink);
         Rise(GamepadButtons.LB, PanelCommand.PreviousTab);
         Rise(GamepadButtons.RB, PanelCommand.NextTab);
         Rise(GamepadButtons.DPadLeft, PanelCommand.Left);
