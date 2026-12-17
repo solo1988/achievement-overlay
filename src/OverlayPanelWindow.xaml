@@ -3,15 +3,20 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         Topmost="True" ShowInTaskbar="False" ResizeMode="NoResize" ShowActivated="True"
+        FontFamily="Segoe UI Variable Display, Segoe UI Variable, Segoe UI"
+        Foreground="White"
         Title="Панель">
     <Grid>
-        <Border x:Name="Scrim" Background="#99080A10" />
-        <Image x:Name="Backdrop" Stretch="Fill" Opacity="0.35" IsHitTestVisible="False" />
-        <Border x:Name="Panel" HorizontalAlignment="Center" VerticalAlignment="Bottom"
-                Margin="48,48,48,36" CornerRadius="18" Padding="22,18" MaxWidth="1100"
-                Background="#E6101218" BorderBrush="#66FFFFFF" BorderThickness="1">
+        <Image x:Name="Backdrop" Stretch="Fill" IsHitTestVisible="False">
+            <Image.Effect>
+                <BlurEffect Radius="28" />
+            </Image.Effect>
+        </Image>
+        <Border x:Name="Scrim" Background="#C2080A10" />
+        <Border x:Name="Panel" Margin="36" CornerRadius="20" Padding="28,22"
+                Background="#CC101218" BorderBrush="#33FFFFFF" BorderThickness="1">
             <Border.RenderTransform>
-                <TranslateTransform x:Name="PanelShift" Y="24" />
+                <TranslateTransform x:Name="PanelShift" Y="28" />
             </Border.RenderTransform>
             <Grid>
                 <Grid.RowDefinitions>
@@ -20,30 +25,22 @@
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <DockPanel Grid.Row="0" Margin="0,0,0,12">
-                    <StackPanel DockPanel.Dock="Right" Width="220" Margin="16,0,0,0">
-                        <TextBlock x:Name="ProgressText" HorizontalAlignment="Right" FontSize="13" Opacity="0.8" />
-                        <ProgressBar x:Name="Progress" Height="8" Margin="0,6,0,0" Minimum="0" Maximum="1" />
+                <DockPanel Grid.Row="0" Margin="0,0,0,16">
+                    <StackPanel DockPanel.Dock="Right" Width="280" VerticalAlignment="Center">
+                        <TextBlock x:Name="PercentText" HorizontalAlignment="Right" FontSize="42" FontWeight="SemiBold" />
+                        <TextBlock x:Name="ProgressText" HorizontalAlignment="Right" FontSize="14" Opacity="0.75" Margin="0,0,0,8" />
+                        <ProgressBar x:Name="Progress" Height="6" Minimum="0" Maximum="1" Foreground="#F5F5F5" Background="#33FFFFFF" />
                     </StackPanel>
-                    <StackPanel>
-                        <TextBlock x:Name="TitleText" FontSize="26" FontWeight="SemiBold" TextWrapping="Wrap" />
-                        <TextBlock x:Name="SubtitleText" FontSize="13" Opacity="0.7" Margin="0,2,0,0" />
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="TitleText" FontSize="32" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock x:Name="SubtitleText" FontSize="15" Opacity="0.7" Margin="0,4,0,0" />
                     </StackPanel>
                 </DockPanel>
-                <StackPanel x:Name="Tabs" Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,12" />
-                <Grid Grid.Row="2">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="1.1*" />
-                        <ColumnDefinition Width="1.4*" />
-                    </Grid.ColumnDefinitions>
-                    <ScrollViewer x:Name="CardScroll" VerticalScrollBarVisibility="Auto" Margin="0,0,12,0">
-                        <StackPanel x:Name="Cards" />
-                    </ScrollViewer>
-                    <ScrollViewer x:Name="DetailScroll" Grid.Column="1" VerticalScrollBarVisibility="Auto">
-                        <StackPanel x:Name="Detail" />
-                    </ScrollViewer>
-                </Grid>
-                <TextBlock x:Name="Hints" Grid.Row="3" Margin="0,12,0,0" FontSize="13" Opacity="0.85" TextWrapping="Wrap" />
+                <StackPanel x:Name="Tabs" Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,14" />
+                <ScrollViewer x:Name="CardScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel x:Name="Cards" />
+                </ScrollViewer>
+                <TextBlock x:Name="Hints" Grid.Row="3" Margin="0,14,0,0" FontSize="14" HorizontalAlignment="Right" Opacity="0.9" />
             </Grid>
         </Border>
     </Grid>
