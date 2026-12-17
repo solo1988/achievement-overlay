@@ -38,6 +38,12 @@ internal static class SettingsDiff
         AddIfChanged(changed, nameof(SettingsData.ScreenshotOnUnlock), current.ScreenshotOnUnlock, edited.ScreenshotOnUnlock);
         AddIfChanged(changed, nameof(SettingsData.ScreenshotFolder), current.ScreenshotFolder ?? "", edited.ScreenshotFolder ?? "");
         AddIfChanged(changed, nameof(SettingsData.LoadStrategeTips), current.LoadStrategeTips, edited.LoadStrategeTips);
+        AddIfChanged(changed, nameof(SettingsData.GamepadPanelEnabled), current.GamepadPanelEnabled, edited.GamepadPanelEnabled);
+        AddIfChanged(changed, nameof(SettingsData.GamepadCombo), current.GamepadCombo, edited.GamepadCombo);
+        AddIfChanged(changed, nameof(SettingsData.GamepadHoldMs), current.GamepadHoldMs, edited.GamepadHoldMs);
+        AddIfChanged(changed, nameof(SettingsData.PanelShortcut), current.PanelShortcut, edited.PanelShortcut);
+        AddIfChanged(changed, nameof(SettingsData.PauseGameOnPanel), current.PauseGameOnPanel, edited.PauseGameOnPanel);
+        AddIfChanged(changed, nameof(SettingsData.PauseExclusions), current.PauseExclusions ?? "", edited.PauseExclusions ?? "");
         if (!SameSequence(current.StrategePlatforms, edited.StrategePlatforms))
             changed[nameof(SettingsData.StrategePlatforms)] = edited.StrategePlatforms ?? [];
         if (!SameSequence(current.StrategeListTemplates, edited.StrategeListTemplates))

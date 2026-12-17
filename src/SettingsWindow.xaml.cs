@@ -211,6 +211,12 @@ public partial class SettingsWindow : Window
         ScreenshotToggle.IsChecked = _current.ScreenshotOnUnlock;
         ScreenshotFolderBox.Text = _current.ScreenshotFolder ?? "";
         StrategeTipsToggle.IsChecked = _current.LoadStrategeTips;
+        GamepadToggle.IsChecked = _current.GamepadPanelEnabled;
+        FillCombo();
+        HoldBox.Text = _current.GamepadHoldMs.ToString(CultureInfo.InvariantCulture);
+        PanelShortcutBox.Text = _current.PanelShortcut ?? "";
+        PauseGameToggle.IsChecked = _current.PauseGameOnPanel;
+        PauseExclusionsBox.Text = _current.PauseExclusions ?? "";
         FillStrategeSources();
 
         SteamKeyMasked.Password = _current.SteamWebApiKey ?? "";
@@ -240,6 +246,12 @@ public partial class SettingsWindow : Window
         ScreenshotOnUnlock = ScreenshotToggle.IsChecked == true,
         ScreenshotFolder = ScreenshotFolderBox.Text.Trim(),
         LoadStrategeTips = StrategeTipsToggle.IsChecked == true,
+        GamepadPanelEnabled = GamepadToggle.IsChecked == true,
+        GamepadCombo = (ComboBox.SelectedItem as ComboChoice)?.Value ?? nameof(GamepadCombo.ViewMenu),
+        GamepadHoldMs = int.TryParse(HoldBox.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var hold) ? hold : _current.GamepadHoldMs,
+        PanelShortcut = PanelShortcutBox.Text.Trim(),
+        PauseGameOnPanel = PauseGameToggle.IsChecked == true,
+        PauseExclusions = PauseExclusionsBox.Text.Trim(),
         StrategePlatforms = _platforms.ToList(),
         StrategeListTemplates = _templates.ToList(),
         StrategeGameUrls = new Dictionary<string, string>(_gameUrls, StringComparer.Ordinal),
@@ -254,6 +266,28 @@ public partial class SettingsWindow : Window
         SteamWebApiKey = CurrentSteamKey().Trim(),
         FirecrawlApiKey = FirecrawlKeyBox.Text.Trim()
     };
+
+    private void FillCombo()
+    {
+        ComboBox.Items.Clear();
+        foreach (var value in Enum.GetValues<GamepadCombo>())
+        {
+            var item = new ComboChoice { Value = value.ToString(), Label = ComboDetector.Label(value) };
+            ComboBox.Items.Add(item);
+            if (string.Equals(item.Value, _current.GamepadCombo, StringComparison.OrdinalIgnoreCase))
+                ComboBox.SelectedItem = item;
+        }
+
+        if (ComboBox.SelectedIndex < 0 && ComboBox.Items.Count > 0)
+            ComboBox.SelectedIndex = 0;
+    }
+
+    private sealed class ComboChoice
+    {
+        public string Value { get; init; } = "";
+        public string Label { get; init; } = "";
+        public override string ToString() => Label;
+    }
 
     private void FillStrategeSources()
     {

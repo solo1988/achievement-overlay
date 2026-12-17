@@ -208,6 +208,82 @@
                                     </StackPanel>
                                 </DockPanel>
                             </Border>
+
+                            <TextBlock Style="{StaticResource SectionHeading}" Text="Панель и геймпад" Margin="0,22,0,8" />
+
+                            <Border Style="{StaticResource Card}">
+                                <DockPanel>
+                                    <ToggleButton x:Name="GamepadToggle" DockPanel.Dock="Right"
+                                                  Style="{StaticResource ToggleSwitch}" Margin="18,0,0,0" />
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource CardTitle}" Text="Геймпад" />
+                                        <TextBlock Style="{StaticResource CardDescription}"
+                                                   Text="Опрос XInput. Комбинация открывает и закрывает панель. Клавиатура делает то же самое." />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <DockPanel>
+                                    <ComboBox x:Name="ComboBox" DockPanel.Dock="Right" Width="200" Height="32"
+                                              Margin="18,0,0,0" VerticalAlignment="Center" />
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource CardTitle}" Text="Комбинация открытия" />
+                                        <TextBlock Style="{StaticResource CardDescription}"
+                                                   Text="Удерживайте её, чтобы открыть панель. Guide не используется." />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <DockPanel>
+                                    <TextBox x:Name="HoldBox" DockPanel.Dock="Right" Width="80" Height="32"
+                                             VerticalContentAlignment="Center" Margin="18,0,0,0" />
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource CardTitle}" Text="Удержание, мс" />
+                                        <TextBlock Style="{StaticResource CardDescription}"
+                                                   Text="Сколько держать комбинацию. По умолчанию 500." />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <DockPanel>
+                                    <TextBox x:Name="PanelShortcutBox" DockPanel.Dock="Right" Width="156" Height="32"
+                                             VerticalContentAlignment="Center" IsReadOnly="True" Margin="18,0,0,0"
+                                             GotKeyboardFocus="OnShortcutFocus" LostKeyboardFocus="OnShortcutBlur"
+                                             PreviewKeyDown="OnShortcutKeyDown" />
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource CardTitle}" Text="Клавиша панели" />
+                                        <TextBlock Style="{StaticResource CardDescription}"
+                                                   Text="Открывает и закрывает панель. По умолчанию Ctrl+Shift+O, чтобы не пересечься с Ctrl+Shift+J и Ctrl+Shift+G." />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <DockPanel>
+                                    <ToggleButton x:Name="PauseGameToggle" DockPanel.Dock="Right"
+                                                  Style="{StaticResource ToggleSwitch}" Margin="18,0,0,0" />
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource CardTitle}" Text="Ставить игру на паузу при открытии панели" />
+                                        <TextBlock Style="{StaticResource CardDescription}"
+                                                   Text="Процесс игры на переднем плане приостанавливается, пока панель открыта, и продолжается, когда она закрывается." />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <DockPanel>
+                                    <TextBox x:Name="PauseExclusionsBox" DockPanel.Dock="Right" Width="220" Height="32"
+                                             VerticalContentAlignment="Center" Margin="18,0,0,0" />
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource CardTitle}" Text="Не ставить на паузу" />
+                                        <TextBlock Style="{StaticResource CardDescription}"
+                                                   Text="Имена exe через точку с запятой. Проводник и сама программа и так пропускаются." />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
                         </StackPanel>
 
                         <!-- ==================== Notifications ==================== -->
