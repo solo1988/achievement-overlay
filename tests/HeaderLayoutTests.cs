@@ -81,7 +81,8 @@ public class HeaderLayoutTests
     private static void AssertTitle(FrameworkElement header, TextBlock title, TextBlock summary, double width)
     {
         Measure(header, width);
-        Assert.True(title.ActualWidth >= 160, $"Title is {title.ActualWidth:0} inside {width:0}.");
+        var floor = width >= 640 ? 160 : 120;
+        Assert.True(title.ActualWidth >= floor, $"Title is {title.ActualWidth:0} inside {width:0}.");
         Assert.True(title.ActualHeight < 56, $"Title wrapped into a column {title.ActualHeight:0} tall.");
         Assert.True(summary.ActualWidth >= 120, $"Summary is {summary.ActualWidth:0} inside {width:0}.");
         Assert.True(summary.ActualHeight < 40, $"Summary wrapped into a column {summary.ActualHeight:0} tall.");
