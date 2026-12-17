@@ -99,9 +99,12 @@ public static class PanelNavigator
             case PanelCommand.Confirm when inDetails:
                 return new PanelMove(nav, false, true);
             case PanelCommand.NextTab when nav.Library:
-                return new PanelMove(nav with { Tab = Cycle(nav.Tab, 1), Index = 0, Scroll = 0, Pane = PanelPane.List, LinkIndex = -1 }, false, false);
             case PanelCommand.PreviousTab when nav.Library:
-                return new PanelMove(nav with { Tab = Cycle(nav.Tab, -1), Index = 0, Scroll = 0, Pane = PanelPane.List, LinkIndex = -1 }, false, false);
+                var row = Math.Max(1, page) * columns;
+                var libraryIndex = count == 0
+                    ? 0
+                    : Math.Clamp(index + (command == PanelCommand.NextTab ? row : -row), 0, count - 1);
+                return new PanelMove(nav with { Index = libraryIndex }, false, false);
             case PanelCommand.NextTab when inDetails:
             case PanelCommand.PreviousTab when inDetails:
                 return new PanelMove(nav, false, false);

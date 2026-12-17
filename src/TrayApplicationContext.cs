@@ -703,7 +703,8 @@ public sealed class TrayApplicationContext : ApplicationContext
                 choice.How,
                 _config.GameAchievementsShortcut,
                 _config.StrategeGameUrl,
-                _config.SetStrategeGameUrl);
+                _config.SetStrategeGameUrl,
+                _config.ScreenshotDirectory);
             window.PlaceOver(AppUtilities.GetForegroundWindowRect());
             window.Closed += (_, _) =>
             {
@@ -767,7 +768,7 @@ public sealed class TrayApplicationContext : ApplicationContext
                 AchievementLibrary.Load(_gameCache.GetAll(), _config.GseSavesPaths, _config.Language, AchievementSchemaCache.Default),
                 _gameNames.Snapshot());
             Logger.Info($"All games: {games.Count} game(s)");
-            var window = new AllGamesWindow(games, _config.AllGamesShortcut, _config.StrategeGameUrl, _config.SetStrategeGameUrl);
+            var window = new AllGamesWindow(games, _config.AllGamesShortcut, _config.StrategeGameUrl, _config.SetStrategeGameUrl, _config.ScreenshotDirectory);
             window.Closed += (_, _) =>
             {
                 if (ReferenceEquals(_allGamesWindow, window))

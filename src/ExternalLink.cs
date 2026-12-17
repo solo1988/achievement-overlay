@@ -1,5 +1,9 @@
+using System.IO;
 using System.Windows;
+using System.Windows.Input;
+using System.Windows.Media;
 using Button = System.Windows.Controls.Button;
+using Image = System.Windows.Controls.Image;
 
 namespace AchievementOverlay;
 
@@ -28,7 +32,46 @@ public static class ExternalLink
 
     private static void OnClick(object sender, RoutedEventArgs e)
     {
-        if (sender is Button button)
-            AchievementLinks.Open(GetUrl(button));
+        if (sender is not Button button)
+            return;
+
+        var url = GetUrl(button);
+        if (!string.IsNullOrEmpty(url) && File.Exists(url))
+            ImageViewer.Show(url);
+        else
+            AchievementLinks.Open(url);
+    }
+}
+
+/// <summary>A black window with one picture. Esc, Backspace, or a click closes it.</summary>
+public static class ImageViewer
+{
+    public static void Show(string path)
+    {
+        var image = TipLineView.LoadFrozen(path, 1920);
+        if (image == null)
+            return;
+
+        var window = new Window
+        {
+            WindowStyle = WindowStyle.None,
+            WindowState = WindowState.Maximized,
+            Background = Brushes.Black,
+            Topmost = true,
+            ShowInTaskbar = false,
+            Content = new Image
+            {
+                Source = image,
+                Stretch = Stretch.Uniform,
+                Margin = new Thickness(24)
+            }
+        };
+        window.MouseLeftButtonUp += (_, _) => window.Close();
+        window.KeyDown += (_, e) =>
+        {
+            if (e.Key is Key.Escape or Key.Back)
+                window.Close();
+        };
+        window.Show();
     }
 }

@@ -62,6 +62,79 @@ public static class UnlockScreenshot
     }
 
     /// <summary>
+    /// The newest PNG saved for this achievement. The stamp in the name is the order, and a second
+    /// shot in the same second is the <c>_2</c> suffix <see cref="Save"/> adds. Names are tried in
+    /// order, so a later language still finds the file written under the English name or the api name.
+    /// </summary>
+    public static string? FindNewest(string root, string appId, params string?[] names)
+    {
+        if (string.IsNullOrWhiteSpace(root) || string.IsNullOrWhiteSpace(appId))
+            return null;
+
+        var folder = Path.Combine(root, Sanitize(appId, "game"));
+        if (!Directory.Exists(folder))
+            return null;
+
+        foreach (var name in names)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+                continue;
+
+            var found = NewestIn(folder, Sanitize(name, "achievement"));
+            if (found != null)
+                return found;
+        }
+
+        return null;
+    }
+
+    private static string? NewestIn(string folder, string stem)
+    {
+        string? best = null;
+        var bestKey = "";
+        foreach (var file in Directory.EnumerateFiles(folder, "*.png"))
+        {
+            if (!TryShotName(Path.GetFileName(file), stem, out var key))
+                continue;
+            if (string.CompareOrdinal(key, bestKey) > 0)
+            {
+                bestKey = key;
+                best = file;
+            }
+        }
+
+        return best;
+    }
+
+    private static bool TryShotName(string fileName, string stem, out string key)
+    {
+        key = "";
+        if (fileName.Length < 24 || !fileName.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (fileName[4] != '-' || fileName[7] != '-' || fileName[10] != '_' || fileName[13] != '-' || fileName[16] != '-' || fileName[19] != '_')
+            return false;
+
+        var stamp = fileName[..19];
+        var rest = fileName[20..^4];
+        if (rest.Equals(stem, StringComparison.OrdinalIgnoreCase))
+        {
+            key = stamp + "_00";
+            return true;
+        }
+
+        if (rest.Length > stem.Length + 1
+            && rest.StartsWith(stem + "_", StringComparison.OrdinalIgnoreCase)
+            && int.TryParse(rest[(stem.Length + 1)..], out var suffix)
+            && suffix >= 2)
+        {
+            key = stamp + "_" + suffix.ToString("00");
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// The monitor to capture. An empty foreground (no game window, or no window at all) is the
     /// primary monitor, which is also where the popup lands in that case.
     /// </summary>

@@ -192,6 +192,30 @@ public class UnlockScreenshotTests
     }
 
     [Fact]
+    public void FindNewest_MatchesTheSanitizedName_AndKeepsTheLaterShot()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "shots-" + Guid.NewGuid().ToString("N"));
+        var folder = Path.Combine(root, "3751260");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            File.WriteAllBytes(Path.Combine(folder, "2026-09-11_14-00-00_A Hero.png"), [1]);
+            File.WriteAllBytes(Path.Combine(folder, "2026-09-12_09-00-00_A Hero.png"), [1]);
+            File.WriteAllBytes(Path.Combine(folder, "2026-09-12_09-00-00_A Hero_2.png"), [1]);
+            File.WriteAllBytes(Path.Combine(folder, "2026-09-12_09-00-00_Other.png"), [1]);
+
+            var newest = UnlockScreenshot.FindNewest(root, "3751260", "A Hero");
+
+            Assert.Equal("2026-09-12_09-00-00_A Hero_2.png", Path.GetFileName(newest));
+            Assert.Null(UnlockScreenshot.FindNewest(root, "3751260", "Missing"));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
     public void CaptureBounds_UsesThePrimaryMonitorWhenNoWindowIsForeground()
     {
         var primary = new Rectangle(0, 0, 1920, 1080);

@@ -22,6 +22,9 @@
                     <Border CornerRadius="4" ClipToBounds="True">
                         <Image Source="{Binding Icon}" Stretch="UniformToFill" Opacity="{Binding IconOpacity}" />
                     </Border>
+                    <TextBlock Text="&#xE114;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                               HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                               Visibility="{Binding CameraVisibility}" />
                 </Grid>
 
                 <StackPanel Grid.Column="1">
@@ -30,6 +33,12 @@
                                Margin="0,2,0,0" Visibility="{Binding DescriptionVisibility}" />
                     <TextBlock Text="{Binding Detail}" FontSize="12" Opacity="0.75" Margin="0,4,0,0"
                                Visibility="{Binding DetailVisibility}" />
+                    <Button Padding="0" Margin="0,8,0,0" HorizontalAlignment="Left" Cursor="Hand"
+                            Background="Transparent" BorderThickness="0"
+                            Visibility="{Binding ScreenshotVisibility}"
+                            local:ExternalLink.Url="{Binding ScreenshotPath}">
+                        <Image Source="{Binding Screenshot}" MaxWidth="420" MaxHeight="240" Stretch="Uniform" />
+                    </Button>
                     <TextBlock x:Name="StatusText" Text="{Binding Status}" FontSize="12" Margin="0,4,0,0" />
                     <Expander Header="{Binding TipsHeading}" Margin="0,8,0,0"
                               Visibility="{Binding TipsVisibility}">
@@ -64,7 +73,7 @@
                                                             <Button Padding="0" Margin="0,2,0,2" HorizontalAlignment="Left"
                                                                     Cursor="Hand" Background="Transparent" BorderThickness="0"
                                                                     Visibility="{Binding ImageVisibility}"
-                                                                    local:ExternalLink.Url="{Binding Url}">
+                                                                    local:ExternalLink.Url="{Binding OpenUrl}">
                                                                 <Image Source="{Binding Image}" MaxWidth="360" Stretch="Uniform" />
                                                             </Button>
                                                             <Expander Header="Спойлер" Visibility="{Binding SpoilerVisibility}">
