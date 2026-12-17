@@ -2,6 +2,8 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
 using System.Runtime.CompilerServices;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -27,6 +29,10 @@ public sealed class AchievementRowView : INotifyPropertyChanged
     public required string YouTubeUrl { get; init; }
     public required string ApiName { get; init; }
     public required string EnglishName { get; init; }
+    public string? ScreenshotPath { get; init; }
+    public ImageSource? Screenshot { get; private set; }
+    public Visibility ScreenshotVisibility { get; private set; } = Visibility.Collapsed;
+    public Visibility CameraVisibility { get; init; } = Visibility.Collapsed;
 
     private string _tipsHeading = "";
     private string? _tipsSourceUrl;
@@ -103,7 +109,7 @@ public sealed class AchievementRowView : INotifyPropertyChanged
     private static int CountTips(IReadOnlyList<StrategeTip> tips)
         => tips.Sum(tip => 1 + CountTips(tip.Replies));
 
-    public static AchievementRowView From(AchievementRow row, string gameName, string appId)
+    public static AchievementRowView From(AchievementRow row, string gameName, string appId, string? screenshotRoot = null)
     {
         var detail = AchievementCatalog.FormatDetail(row);
         var name = string.IsNullOrEmpty(row.DisplayName) ? row.ApiName : row.DisplayName;
@@ -112,8 +118,11 @@ public sealed class AchievementRowView : INotifyPropertyChanged
         // A real gray file is already the locked picture, so it is drawn at full strength. Dimming
         // is only the stand-in for a schema that never shipped a gray icon.
         var hasGray = !row.Earned && !string.IsNullOrEmpty(row.IconGrayPath);
+        var shot = row.Earned && !string.IsNullOrEmpty(screenshotRoot)
+            ? UnlockScreenshot.FindNewest(screenshotRoot, appId, name, row.EnglishName, row.ApiName)
+            : null;
 
-        return new AchievementRowView
+        var view = new AchievementRowView
         {
             DisplayName = name,
             Description = row.Description,
@@ -131,8 +140,36 @@ public sealed class AchievementRowView : INotifyPropertyChanged
                 string.IsNullOrWhiteSpace(gameName) ? appId : gameName,
                 string.IsNullOrWhiteSpace(row.EnglishName) ? row.ApiName : row.EnglishName),
             ApiName = row.ApiName,
-            EnglishName = string.IsNullOrWhiteSpace(row.EnglishName) ? row.ApiName : row.EnglishName
+            EnglishName = string.IsNullOrWhiteSpace(row.EnglishName) ? row.ApiName : row.EnglishName,
+            ScreenshotPath = shot,
+            CameraVisibility = shot == null ? Visibility.Collapsed : Visibility.Visible
         };
+        if (shot != null)
+            view.LoadScreenshot(shot);
+        return view;
+    }
+
+    private void LoadScreenshot(string path)
+    {
+        var context = SynchronizationContext.Current;
+        _ = Task.Run(() =>
+        {
+            var image = TipLineView.LoadFrozen(path, 960);
+            if (image == null)
+                return;
+            if (context == null)
+                ApplyScreenshot(image);
+            else
+                context.Post(_ => ApplyScreenshot(image), null);
+        });
+    }
+
+    private void ApplyScreenshot(ImageSource image)
+    {
+        Screenshot = image;
+        ScreenshotVisibility = Visibility.Visible;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Screenshot)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ScreenshotVisibility)));
     }
 
     private void Set<T>(ref T field, T value, [CallerMemberName] string? name = null)
@@ -252,6 +289,10 @@ public sealed class TipFragmentView : INotifyPropertyChanged
     public string Kind { get; init; } = "text";
     public string Text { get; init; } = "";
     public string? Url { get; init; }
+    public string? LocalPath { get; set; }
+
+    /// <summary>The file on disk when collection stored one, otherwise the remote address.</summary>
+    public string? OpenUrl => !string.IsNullOrEmpty(LocalPath) && File.Exists(LocalPath) ? LocalPath : Url;
 
     private ImageSource? _image;
     public ImageSource? Image
@@ -276,7 +317,8 @@ public sealed class TipFragmentView : INotifyPropertyChanged
     {
         Kind = part.Kind,
         Text = part.Text,
-        Url = part.Url
+        Url = part.Url,
+        LocalPath = part.LocalPath
     };
 
     public async Task LoadImageAsync()
@@ -284,7 +326,15 @@ public sealed class TipFragmentView : INotifyPropertyChanged
         if (Kind != "image" || string.IsNullOrEmpty(Url))
             return;
 
-        var path = await StrategeImageCache.EnsureAsync(Url).ConfigureAwait(true);
+        var path = !string.IsNullOrEmpty(LocalPath) && File.Exists(LocalPath)
+            ? LocalPath
+            : await StrategeImageCache.EnsureAsync(Url).ConfigureAwait(true);
+        if (!string.IsNullOrEmpty(path))
+        {
+            LocalPath = path;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(OpenUrl)));
+        }
+
         var image = TipLineView.LoadFrozen(path, 720);
         if (image != null)
             Image = image;

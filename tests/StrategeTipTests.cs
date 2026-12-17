@@ -104,6 +104,39 @@ public class StrategePageTests
     }
 
     [Fact]
+    public void ParseTips_DawnwalkerHero_KeepsTheFullSizeGalleryImage()
+    {
+        var html = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", "stratege-dawnwalker-hero.html"));
+        var tips = StrategePages.ParseTips(html);
+
+        var tip = Assert.Single(tips);
+        Assert.Equal("kneesocks", tip.Author);
+        Assert.Equal("11.09.2026 в 14:55", tip.Date);
+        Assert.Contains("северо-запад карты", tip.Text);
+        var image = Assert.Single(tip.Parts, part => part.Kind == "image");
+        Assert.Equal("https://www.stratege.ru/forums/files/gallery/1/72e/cf6/60e3256ff188e17c4a3f292a3614e156.jpg", image.Url);
+        Assert.DoesNotContain(tip.Parts, part => part.Kind == "link");
+        Assert.Equal("Crazybasil", Assert.Single(tip.Replies).Author);
+    }
+
+    [Fact]
+    public void ParseTips_LazyImage_PrefersDataSrcOverThePlaceholder()
+    {
+        const string html = """
+            <div class="tshlsunqel_all_box tshlsunqel_level_box_num_1">
+              <div class="tshlsunqel_text">Карта
+                <img src="/sites/all/images/blank.gif" data-src="//static.stratege.ru/tips/map.png" />
+                <div style="background-image:url(/sites/all/tips/extra.jpg)"></div>
+              </div>
+            </div>
+            """;
+
+        var tip = Assert.Single(StrategePages.ParseTips(html));
+        Assert.Contains(tip.Parts, part => part.Kind == "image" && part.Url == "https://static.stratege.ru/tips/map.png");
+        Assert.Contains(tip.Parts, part => part.Kind == "image" && part.Url == "https://stratege.ru/sites/all/tips/extra.jpg");
+    }
+
+    [Fact]
     public void Load_DiscardsACacheFromThePreviousSchema()
     {
         var root = Path.Combine(Path.GetTempPath(), "tip-schema-" + Guid.NewGuid().ToString("N"));
@@ -118,6 +151,35 @@ public class StrategePageTests
             var loaded = cache.Load("4115450");
 
             Assert.Empty(loaded.Achievements);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void Load_KeepsSchema2Tips_AndAsksToRefreshForPictures()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "tip-schema-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var cache = new StrategeTipCache(root);
+            File.WriteAllText(cache.PathFor("3751260"), """
+                {"Schema":2,"AppId":"3751260","Achievements":{"Hero":{"Status":"ok","FetchedUnix":1700000000,"Tips":[{"Author":"kneesocks","Text":"Идете сюда","Parts":[{"Kind":"text","Text":"Идете сюда"}]}]}}}
+                """);
+
+            var loaded = cache.Load("3751260");
+
+            Assert.True(loaded.NeedsImageRefresh);
+            Assert.Equal("kneesocks", loaded.Achievements["Hero"].Tips[0].Author);
+            Assert.Equal("Идете сюда", loaded.Achievements["Hero"].Tips[0].Text);
+
+            var header = TipHeaderState.Describe(true, loaded, DateTimeOffset.Parse("2026-12-17T12:00:00Z"), false, 0, 0);
+            Assert.Equal("Обновить подсказки", header.ButtonText);
+            Assert.Contains("есть новые картинки — обновите", header.Label);
+            Assert.True(header.Highlighted);
         }
         finally
         {
@@ -359,6 +421,67 @@ public class StrategeCollectionTests
             var pending = await handler.Take(timeout.Token);
             Assert.Equal("https://stratege.ru/w10/games/black_myth_wukong/trophies", pending.Url.AbsoluteUri);
             pending.Body.SetResult("<title>Трофеи Black Myth: Wukong</title>");
+        }
+        finally
+        {
+            service.Dispose();
+            await handler.DisposeAsync();
+            if (Directory.Exists(root))
+                Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public async Task Collect_StoresTheFullSizeGalleryImageUnderTheAppId()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "tip-image-" + Guid.NewGuid().ToString("N"));
+        var handler = new ScriptedHandler();
+        var service = new StrategeTipService(new StrategeTipCache(root), handler, TimeSpan.Zero, () => true);
+        var fixture = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", "stratege-dawnwalker-hero.html"));
+        try
+        {
+            service.BeginCollect("3751260", "The Blood of Dawnwalker", new[] { ("Hero", "A Hero They Deserve") });
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            var sawImage = false;
+            while (!sawImage)
+            {
+                var pending = await handler.Take(timeout.Token);
+                var url = pending.Url.AbsoluteUri;
+                if (url.Contains("/forums/files/gallery/1/", StringComparison.Ordinal))
+                {
+                    pending.Body.SetResult("jpeg");
+                    sawImage = true;
+                }
+                else if (url.Contains("/games/", StringComparison.Ordinal))
+                {
+                    pending.Body.SetResult("""
+                        <title>Трофеи The Blood of Dawnwalker</title>
+                        <a href="/ps5/trophies/the_blood_of_dawnwalker/spisok/a_hero_they_deserve">A Hero They Deserve / Герой</a>
+                        """);
+                }
+                else
+                {
+                    pending.Body.SetResult(fixture);
+                }
+            }
+
+            while (service.IsCollecting("3751260"))
+            {
+                if (handler.TryRead(out var extra) && extra != null)
+                    extra.Body.SetResult(fixture);
+                else
+                    await Task.Delay(15, timeout.Token);
+            }
+
+            var saved = service.Cache.Load("3751260");
+            Assert.Equal(StrategeGameTips.CurrentSchema, saved.Schema);
+            Assert.False(saved.NeedsImageRefresh);
+            var image = Assert.Single(saved.Achievements["Hero"].Tips[0].Parts, part => part.Kind == "image");
+            Assert.Contains("/gallery/1/", image.Url);
+            Assert.False(string.IsNullOrEmpty(image.LocalPath));
+            Assert.True(File.Exists(image.LocalPath));
+            Assert.Contains(Path.Combine("images", "3751260"), image.LocalPath!);
+            Assert.DoesNotContain("/gallery/2/", image.Url);
         }
         finally
         {

@@ -60,5 +60,8 @@
                 <TextBlock x:Name="Hints" Grid.Row="3" Margin="0,14,0,0" FontSize="14" HorizontalAlignment="Right" Opacity="0.9" />
             </Grid>
         </Border>
+        <Grid x:Name="Viewer" Visibility="Collapsed" Background="#F0101010" MouseLeftButtonUp="CloseViewer">
+            <Image x:Name="ViewerImage" Stretch="Uniform" Margin="48" IsHitTestVisible="False" />
+        </Grid>
     </Grid>
 </Window>

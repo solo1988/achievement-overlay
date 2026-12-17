@@ -81,8 +81,10 @@ public class PanelNavigatorTests
         Assert.Equal(PanelPane.List, filtered.Nav.Pane);
 
         var library = new PanelNav(true, PanelTab.Achievements, 2, 0);
-        var tabbed = PanelNavigator.Apply(library, PanelCommand.NextTab, 5, 4, false, 10);
-        Assert.Equal(PanelTab.Tips, tabbed.Nav.Tab);
+        var paged = PanelNavigator.Apply(library, PanelCommand.NextTab, 20, 4, false, 10, page: 1);
+        Assert.True(paged.Nav.Library);
+        Assert.Equal(6, paged.Nav.Index);
+        Assert.Equal(2, PanelNavigator.Apply(paged.Nav, PanelCommand.PreviousTab, 20, 4, false, 10, page: 1).Nav.Index);
         Assert.Equal(PanelTab.Screenshots, PanelNavigator.Cycle(PanelTab.Tips, 1));
         Assert.Equal(PanelTab.Screenshots, PanelNavigator.Cycle(PanelTab.Achievements, -1));
     }

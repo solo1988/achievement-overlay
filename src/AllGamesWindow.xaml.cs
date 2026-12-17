@@ -20,15 +20,18 @@ public partial class AllGamesWindow : Window
     private readonly TipSession _tips = new();
     private readonly Func<string, string>? _readStrategeUrl;
     private readonly Action<string, string>? _writeStrategeUrl;
+    private readonly string? _screenshotRoot;
 
     public AllGamesWindow(
         IReadOnlyList<GameAchievementList> games,
         string shortcut,
         Func<string, string>? readStrategeUrl = null,
-        Action<string, string>? writeStrategeUrl = null)
+        Action<string, string>? writeStrategeUrl = null,
+        string? screenshotRoot = null)
     {
         _readStrategeUrl = readStrategeUrl;
         _writeStrategeUrl = writeStrategeUrl;
+        _screenshotRoot = screenshotRoot;
         _games = games.ToList();
         InitializeComponent();
         DialogChrome.ApplyThemeBrushes(Resources);
@@ -147,7 +150,7 @@ public partial class AllGamesWindow : Window
         DetailSummary.Text = visibility == AchievementVisibility.All
             ? game.Summary
             : $"Показано {rows.Count} · {game.Summary}";
-        _views = rows.Select(row => AchievementRowView.From(row, game.GameName, game.AppId)).ToList();
+        _views = rows.Select(row => AchievementRowView.From(row, game.GameName, game.AppId, _screenshotRoot)).ToList();
         Rows.ItemsSource = _views;
         _tips.Show(StrategeTipService.Current, game.AppId, _views, ApplyTipsHeader, Dispatcher);
         EmptyText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;

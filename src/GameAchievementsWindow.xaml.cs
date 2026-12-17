@@ -19,16 +19,19 @@ public partial class GameAchievementsWindow : Window
     private readonly TipSession _tips = new();
     private readonly Func<string, string>? _readStrategeUrl;
     private readonly Action<string, string>? _writeStrategeUrl;
+    private readonly string? _screenshotRoot;
 
     public GameAchievementsWindow(
         GameAchievementList? game,
         RunningGameHow how,
         string shortcut,
         Func<string, string>? readStrategeUrl = null,
-        Action<string, string>? writeStrategeUrl = null)
+        Action<string, string>? writeStrategeUrl = null,
+        string? screenshotRoot = null)
     {
         _readStrategeUrl = readStrategeUrl;
         _writeStrategeUrl = writeStrategeUrl;
+        _screenshotRoot = screenshotRoot;
         InitializeComponent();
         DialogChrome.ApplyThemeBrushes(Resources);
         DialogChrome.ClampToScreen(this);
@@ -82,7 +85,7 @@ public partial class GameAchievementsWindow : Window
     private void BindRows(GameAchievementList game)
     {
         var views = game.Achievements
-            .Select(row => AchievementRowView.From(row, game.GameName, game.AppId))
+            .Select(row => AchievementRowView.From(row, game.GameName, game.AppId, _screenshotRoot))
             .ToList();
         Rows.ItemsSource = views;
         _tips.Show(StrategeTipService.Current, game.AppId, views, ApplyTipsHeader, Dispatcher);

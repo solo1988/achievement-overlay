@@ -17,7 +17,10 @@ public sealed class OverlayCard
     public string? Payload { get; init; }
     public AchievementRow? Achievement { get; init; }
     public GameAchievementList? Game { get; init; }
+    public string? ScreenshotPath { get; init; }
 }
+
+public readonly record struct DetailFocus(bool Browser, string Value);
 
 /// <summary>
 /// The PS5-style panel. Selection is the navigator's index, not WPF keyboard focus, so a controller
@@ -36,13 +39,15 @@ public partial class OverlayPanelWindow : Window
     private const double DetailLine = 64;
 
     private List<OverlayCard> _cards = new();
-    private readonly List<string> _links = new();
+    private readonly List<DetailFocus> _focus = new();
     private readonly List<Border> _linkHosts = new();
     private FrameworkElement? _selected;
+    private int _libraryIndex;
+    private bool _viewerOpen;
 
     public OverlayPanelWindow(IReadOnlyList<GameAchievementList> games, GameAchievementList? foreground, string screenshotRoot, bool tipsEnabled)
     {
-        _games = games;
+        _games = AchievementCatalog.SortGames(games);
         _screenshotRoot = screenshotRoot;
         _tipsEnabled = tipsEnabled;
         InitializeComponent();
@@ -88,10 +93,17 @@ public partial class OverlayPanelWindow : Window
 
     public void Apply(PanelCommand command)
     {
+        if (_viewerOpen)
+        {
+            if (command is PanelCommand.Back or PanelCommand.Left)
+                HideViewer();
+            return;
+        }
+
         var previous = _nav;
         var count = _cards.Count;
         var columns = _nav.Library ? _libraryColumns : 1;
-        var move = PanelNavigator.Apply(_nav, command, count, columns, _fromLibrary, DetailMaxScroll(), _links.Count, PageSize());
+        var move = PanelNavigator.Apply(_nav, command, count, columns, _fromLibrary, DetailMaxScroll(), _focus.Count, PageSize());
         if (move.Close)
         {
             Dismissed?.Invoke();
@@ -101,6 +113,8 @@ public partial class OverlayPanelWindow : Window
         _nav = move.Nav;
         if (_nav.Library)
             _game = null;
+        if (!previous.Library && _nav.Library)
+            _nav = _nav with { Index = _libraryIndex };
         if (move.OpenLink)
         {
             OpenFocusedLink();
@@ -147,7 +161,7 @@ public partial class OverlayPanelWindow : Window
     private int PageSize()
     {
         if (_nav.Library)
-            return 4;
+            return 2;
         if (_nav.Pane != PanelPane.Details)
             return 5;
         var lines = (int)Math.Floor(DetailScroll.ViewportHeight / DetailLine);
@@ -200,6 +214,7 @@ public partial class OverlayPanelWindow : Window
         switch (card.Kind)
         {
             case "game" when card.Game != null:
+                _libraryIndex = _nav.Index;
                 _game = card.Game;
                 _fromLibrary = true;
                 _nav = new PanelNav(false, PanelTab.Achievements, 0, 0);
@@ -247,10 +262,62 @@ public partial class OverlayPanelWindow : Window
 
     private void OpenFocusedLink()
     {
-        if (_nav.LinkIndex < 0 || _nav.LinkIndex >= _links.Count)
+        if (_nav.LinkIndex < 0 || _nav.LinkIndex >= _focus.Count)
             return;
-        AchievementLinks.Open(_links[_nav.LinkIndex]);
-        Dismissed?.Invoke();
+        var item = _focus[_nav.LinkIndex];
+        if (item.Browser)
+        {
+            AchievementLinks.Open(item.Value);
+            Dismissed?.Invoke();
+            return;
+        }
+
+        ShowViewer(item.Value);
+    }
+
+    private void ShowViewer(string value)
+    {
+        _viewerOpen = true;
+        Viewer.Visibility = Visibility.Visible;
+        ViewerImage.Source = null;
+        if (File.Exists(value))
+        {
+            ShowFrozen(ViewerImage, value, 1600);
+            return;
+        }
+
+        _ = LoadViewerFromUrl(value);
+    }
+
+    private async Task LoadViewerFromUrl(string url)
+    {
+        var path = await StrategeImageCache.EnsureAsync(url).ConfigureAwait(true);
+        if (!_viewerOpen || string.IsNullOrEmpty(path))
+            return;
+        ShowFrozen(ViewerImage, path, 1600);
+    }
+
+    private void HideViewer()
+    {
+        _viewerOpen = false;
+        Viewer.Visibility = Visibility.Collapsed;
+        ViewerImage.Source = null;
+    }
+
+    private void CloseViewer(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        HideViewer();
+    }
+
+    private void ShowFrozen(Image image, string path, int width)
+    {
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            var source = TipLineView.LoadFrozen(path, width);
+            if (source != null)
+                image.Source = source;
+        }), System.Windows.Threading.DispatcherPriority.Background);
     }
 
     private void OnBringIntoView(object sender, RequestBringIntoViewEventArgs e)
@@ -322,7 +389,7 @@ public partial class OverlayPanelWindow : Window
         if (_nav.Library)
         {
             TitleText.Text = "Библиотека";
-            SubtitleText.Text = "Выберите игру";
+            SubtitleText.Text = "Игры по последнему открытию";
             PercentText.Text = "";
             ProgressText.Text = $"{_games.Count}";
             Progress.Value = 0;
@@ -349,12 +416,7 @@ public partial class OverlayPanelWindow : Window
         }
 
         Tabs.Children.Clear();
-        if (_nav.Library)
-        {
-            foreach (PanelTab tab in Enum.GetValues<PanelTab>())
-                Tabs.Children.Add(Pill(PanelNavigator.TabTitle(tab), tab == _nav.Tab));
-        }
-        else if (game != null)
+        if (game != null)
         {
             foreach (var filter in PanelNavigator.FilterOrder)
             {
@@ -420,7 +482,7 @@ public partial class OverlayPanelWindow : Window
     private void RenderDetails(GameAchievementList? game)
     {
         Detail.Children.Clear();
-        _links.Clear();
+        _focus.Clear();
         _linkHosts.Clear();
         if (_nav.Library || game == null)
             return;
@@ -452,6 +514,7 @@ public partial class OverlayPanelWindow : Window
             Detail.Children.Add(Label(card.Subtitle, 16, false));
         if (!string.IsNullOrEmpty(card.Detail))
             Detail.Children.Add(Label(card.Detail, 15, true));
+        AddScreenshot(card);
 
         StrategeAchievementTips? tips = null;
         var cached = StrategeTipService.Current?.Cache.Load(game.AppId);
@@ -465,6 +528,28 @@ public partial class OverlayPanelWindow : Window
 
         foreach (var tip in Flatten(tips.Tips))
             Detail.Children.Add(TipVisual(tip));
+    }
+
+    private void AddScreenshot(OverlayCard card)
+    {
+        if (string.IsNullOrEmpty(card.ScreenshotPath))
+            return;
+
+        var image = new Image
+        {
+            MaxHeight = 280,
+            Margin = new Thickness(0, 8, 0, 12),
+            Stretch = Stretch.Uniform,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Left
+        };
+        ShowFrozen(image, card.ScreenshotPath, 960);
+        var host = FocusHost(image, _keyboard ? "Enter — на весь экран" : "A — на весь экран", card.ScreenshotPath, browser: false);
+        host.MouseLeftButtonUp += (_, args) =>
+        {
+            args.Handled = true;
+            ShowViewer(card.ScreenshotPath);
+        };
+        Detail.Children.Add(host);
     }
 
     private void AddCollect(GameAchievementList game, bool gameWide)
@@ -496,17 +581,8 @@ public partial class OverlayPanelWindow : Window
             var selected = i == _nav.Index;
             var card = _cards[i];
             var body = new StackPanel();
-            if (_nav.Tab == PanelTab.Achievements || card.Kind == "game")
-            {
-                body.Children.Add(Label(card.Title, 16, true));
-                body.Children.Add(Label(card.Subtitle, 12, false));
-            }
-            else
-            {
-                body.Children.Add(Label(card.Title, 15, true));
-                if (!string.IsNullOrEmpty(card.Subtitle))
-                    body.Children.Add(Label(card.Subtitle, 12, false));
-            }
+            body.Children.Add(Label(card.Title, 16, true));
+            body.Children.Add(Label(card.Subtitle, 12, false));
 
             var border = Chrome(body, selected, 280);
             if (selected)
@@ -523,21 +599,29 @@ public partial class OverlayPanelWindow : Window
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-        var icon = new Image
-        {
-            Width = 64,
-            Height = 64,
-            Margin = new Thickness(0, 0, 16, 0),
-            Stretch = Stretch.UniformToFill
-        };
+        var iconSlot = new Grid { Width = 64, Height = 64, Margin = new Thickness(0, 0, 16, 0) };
+        var icon = new Image { Stretch = Stretch.UniformToFill };
         if (card.Achievement != null)
         {
-            var source = AchievementRowView.LoadIcon(AchievementRowView.ChooseIconPath(card.Achievement));
-            icon.Source = source;
+            icon.Source = AchievementRowView.LoadIcon(AchievementRowView.ChooseIconPath(card.Achievement));
             icon.Opacity = card.Achievement.Earned || !string.IsNullOrEmpty(card.Achievement.IconGrayPath) ? 1 : 0.45;
         }
 
-        Grid.SetColumn(icon, 0);
+        iconSlot.Children.Add(icon);
+        if (!string.IsNullOrEmpty(card.ScreenshotPath))
+        {
+            iconSlot.Children.Add(new TextBlock
+            {
+                Text = "\uE114",
+                FontFamily = new FontFamily("Segoe MDL2 Assets"),
+                FontSize = 14,
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Bottom,
+                Foreground = Brushes.White
+            });
+        }
+
+        Grid.SetColumn(iconSlot, 0);
         var text = new StackPanel();
         text.Children.Add(Label(card.Title, 18, true));
         if (!string.IsNullOrEmpty(card.Subtitle))
@@ -545,7 +629,7 @@ public partial class OverlayPanelWindow : Window
         if (!string.IsNullOrEmpty(card.Detail))
             text.Children.Add(Label(card.Detail, 13, false));
         Grid.SetColumn(text, 1);
-        row.Children.Add(icon);
+        row.Children.Add(iconSlot);
         row.Children.Add(text);
         return Chrome(row, selected, double.NaN);
     }
@@ -601,13 +685,27 @@ public partial class OverlayPanelWindow : Window
         }
         else if (fragment.Kind == "image")
         {
-            var image = new Image { Stretch = Stretch.Uniform, HorizontalAlignment = System.Windows.HorizontalAlignment.Left };
+            var image = new Image
+            {
+                MaxHeight = 280,
+                Stretch = Stretch.Uniform,
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Left
+            };
             fragment.PropertyChanged += (_, args) =>
             {
                 if (args.PropertyName == nameof(TipFragmentView.Image) && fragment.Image != null)
                     image.Source = fragment.Image;
             };
-            stack.Children.Add(image);
+            var value = fragment.OpenUrl ?? "";
+            var host = FocusHost(image, _keyboard ? "Enter — на весь экран" : "A — на весь экран", value, browser: false);
+            host.MouseLeftButtonUp += (_, args) =>
+            {
+                args.Handled = true;
+                var open = fragment.OpenUrl;
+                if (!string.IsNullOrEmpty(open))
+                    ShowViewer(open);
+            };
+            stack.Children.Add(host);
         }
 
         return stack;
@@ -615,9 +713,7 @@ public partial class OverlayPanelWindow : Window
 
     private Border LinkVisual(TipFragmentView fragment)
     {
-        var index = _links.Count;
         var url = fragment.Url ?? "";
-        _links.Add(url);
         var caption = new StackPanel();
         caption.Children.Add(new TextBlock
         {
@@ -627,16 +723,34 @@ public partial class OverlayPanelWindow : Window
             TextWrapping = TextWrapping.Wrap,
             TextDecorations = System.Windows.TextDecorations.Underline
         });
+        var host = FocusHost(caption, _keyboard ? "Enter — открыть ссылку" : "A — открыть ссылку", url, browser: true);
+        host.MouseLeftButtonUp += (_, args) =>
+        {
+            args.Handled = true;
+            if (string.IsNullOrWhiteSpace(url))
+                return;
+            AchievementLinks.Open(url);
+            Dismissed?.Invoke();
+        };
+        return host;
+    }
+
+    private Border FocusHost(UIElement child, string hintText, string value, bool browser)
+    {
+        var index = _focus.Count;
+        _focus.Add(new DetailFocus(browser, value));
         var hint = new TextBlock
         {
             FontSize = 12,
             Opacity = 0.8,
             Foreground = Brushes.White,
-            Text = _keyboard ? "Enter — открыть ссылку" : "A — открыть ссылку",
+            Text = hintText,
             Visibility = Visibility.Collapsed,
             Margin = new Thickness(0, 2, 0, 0)
         };
-        caption.Children.Add(hint);
+        var stack = new StackPanel();
+        stack.Children.Add(child);
+        stack.Children.Add(hint);
         var host = new Border
         {
             CornerRadius = new CornerRadius(8),
@@ -647,16 +761,8 @@ public partial class OverlayPanelWindow : Window
             Background = Brushes.Transparent,
             HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
             Cursor = System.Windows.Input.Cursors.Hand,
-            Child = caption,
+            Child = stack,
             Tag = hint
-        };
-        host.MouseLeftButtonUp += (_, args) =>
-        {
-            args.Handled = true;
-            if (string.IsNullOrWhiteSpace(url))
-                return;
-            AchievementLinks.Open(url);
-            Dismissed?.Invoke();
         };
         _linkHosts.Add(host);
         PaintLinkHost(index);
@@ -693,58 +799,33 @@ public partial class OverlayPanelWindow : Window
         if (game == null)
             return new List<OverlayCard>();
 
-        var cards = PanelNavigator.Rows(game, _nav.Filter).Select(row => new OverlayCard
+        var cards = PanelNavigator.Rows(game, _nav.Filter).Select(row =>
         {
-            Title = string.IsNullOrEmpty(row.DisplayName) ? row.ApiName : row.DisplayName,
-            Subtitle = row.Description,
-            Detail = AchievementCatalog.FormatDetail(row),
-            Kind = "achievement",
-            Achievement = row
+            var title = string.IsNullOrEmpty(row.DisplayName) ? row.ApiName : row.DisplayName;
+            return new OverlayCard
+            {
+                Title = title,
+                Subtitle = row.Description,
+                Detail = AchievementCatalog.FormatDetail(row),
+                Kind = "achievement",
+                Achievement = row,
+                ScreenshotPath = row.Earned
+                    ? UnlockScreenshot.FindNewest(_screenshotRoot, game.AppId, title, row.EnglishName, row.ApiName)
+                    : null
+            };
         }).ToList();
 
         return cards;
     }
 
     private List<OverlayCard> LibraryCards()
-    {
-        var game = _game;
-        if (_nav.Tab == PanelTab.Achievements || game == null)
+        => _games.Select(item => new OverlayCard
         {
-            return _games.Select(item => new OverlayCard
-            {
-                Title = item.GameName,
-                Subtitle = item.Summary,
-                Kind = "game",
-                Game = item
-            }).ToList();
-        }
-
-        if (_nav.Tab == PanelTab.Screenshots)
-        {
-            var folder = Path.Combine(_screenshotRoot, game.AppId);
-            var shots = new List<OverlayCard>
-            {
-                new() { Title = "Открыть папку", Subtitle = folder, Kind = "folder", Payload = folder }
-            };
-            if (Directory.Exists(folder))
-            {
-                foreach (var file in Directory.GetFiles(folder, "*.png").OrderByDescending(File.GetLastWriteTimeUtc).Take(24))
-                    shots.Add(new OverlayCard { Title = Path.GetFileName(file), Kind = "shot", Payload = file });
-            }
-
-            return shots;
-        }
-
-        return new List<OverlayCard>
-        {
-            new()
-            {
-                Title = _tipsEnabled ? "Собрать подсказки" : "Подсказки выключены",
-                Subtitle = "stratege.ru",
-                Kind = "collect"
-            }
-        };
-    }
+            Title = item.GameName,
+            Subtitle = item.Summary,
+            Kind = "game",
+            Game = item
+        }).ToList();
 
     private static bool GameHasTips(GameAchievementList game)
     {
@@ -812,20 +893,23 @@ public partial class OverlayPanelWindow : Window
         if (!_nav.Library && _nav.Pane == PanelPane.Details)
         {
             if (_keyboard)
-                return "↑↓ — прокрутка    PgUp / PgDn — страница    Tab — ссылки    Enter — открыть    ← или Esc — к списку";
-            return "↑↓ — прокрутка    LT / RT — страница    Y — ссылки    A — открыть    ← или B — к списку";
+                return "↑↓ — прокрутка    PgUp / PgDn — страница    Tab — ссылки и картинки    Enter — открыть    ← или Esc — к списку";
+            return "↑↓ — прокрутка    LT / RT — страница    Y — ссылки и картинки    A — открыть    ← или B — к списку";
         }
 
         if (!_nav.Library)
         {
+            var back = _fromLibrary
+                ? (_keyboard ? "Esc — к играм" : "B — к играм")
+                : (_keyboard ? "Esc — закрыть" : "B — закрыть");
             if (_keyboard)
-                return "↑↓ — выбор    Enter или → — подсказки    Q / E — фильтр    Esc — закрыть";
-            return "↑↓ — выбор    A или → — подсказки    L1 / R1 — фильтр    B — закрыть";
+                return "↑↓ — выбор    Enter или → — подсказки    Q / E — фильтр    " + back;
+            return "↑↓ — выбор    A или → — подсказки    L1 / R1 — фильтр    " + back;
         }
 
         if (_keyboard)
-            return "Enter — открыть    Esc — назад    Q / E — вкладки    стрелки — выбор";
-        return "A — открыть    B — назад    LB / RB — вкладки    стик — выбор";
+            return "Enter — открыть    Esc — закрыть    Q / E — страница    стрелки — выбор";
+        return "A — открыть    B — закрыть    LB / RB — страница    стик — выбор";
     }
 
     private void PlayEntrance()

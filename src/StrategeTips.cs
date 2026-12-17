@@ -15,6 +15,9 @@ public sealed class StrategePart
     public string Kind { get; init; } = "text";
     public string Text { get; init; } = "";
     public string? Url { get; init; }
+
+    /// <summary>A file under <c>tips/images/&lt;appid&gt;/</c>, written while the tip was collected.</summary>
+    public string? LocalPath { get; set; }
 }
 
 public sealed class StrategeTip
@@ -54,10 +57,13 @@ public sealed class StrategeAchievementTips
 public sealed class StrategeGameTips
 {
     /// <summary>
-    /// v1.0.6 wrote tips without this field. A file whose schema is not <see cref="CurrentSchema"/>
-    /// is discarded so those broken parses are fetched again.
+    /// v1.0.6 wrote tips without this field, and those parses are discarded.
+    /// Schema 2 kept the words but dropped gallery pictures wrapped in an anchor. Those files stay
+    /// readable and ask for «Обновить подсказки» until a collection rewrites them at <see cref="CurrentSchema"/>.
     /// </summary>
-    public const int CurrentSchema = 2;
+    public const int CurrentSchema = 3;
+
+    public bool NeedsImageRefresh => Schema > 0 && Schema < CurrentSchema;
 
     public int Schema { get; set; }
     public string AppId { get; set; } = "";
@@ -69,6 +75,9 @@ public sealed class StrategeGameTips
 public static class StrategePages
 {
     public static readonly TimeSpan CrawlDelay = TimeSpan.FromSeconds(10);
+
+    /// <summary>Picture files, not HTML pages. Short enough to finish a tip, long enough to be a guest.</summary>
+    public static readonly TimeSpan ImageDelay = TimeSpan.FromSeconds(1);
     public static readonly TimeSpan StaleAfter = TimeSpan.FromDays(30);
 
     public const string UserAgent = "AchievementOverlay/1.0 (+https://github.com/solo1988/achievement-overlay)";
@@ -396,7 +405,7 @@ public static class StrategePages
             else if (name is "img")
             {
                 Flush();
-                var src = Attr(tag, "src");
+                var src = BestImageUrl(tag);
                 if (!string.IsNullOrEmpty(src))
                     parts.Add(new StrategePart { Kind = "image", Url = Absolute(src), Text = "" });
             }
@@ -406,11 +415,32 @@ public static class StrategePages
                 var close = html.IndexOf("</a>", end, StringComparison.OrdinalIgnoreCase);
                 var inner = close < 0 ? "" : html[(end + 1)..close];
                 var href = Attr(tag, "href");
-                var label = Plain(inner);
-                if (label.Length > 0)
-                    parts.Add(new StrategePart { Kind = "link", Text = label, Url = string.IsNullOrEmpty(href) ? null : Absolute(href) });
+                var image = FirstImage(inner);
+                if (image != null)
+                {
+                    // The anchor is the full-size file. The img is the gallery thumbnail.
+                    var chosen = IsImageUrl(href) ? href! : image;
+                    parts.Add(new StrategePart { Kind = "image", Url = Absolute(chosen), Text = "" });
+                    var label = Plain(Regex.Replace(inner, @"<img\b[^>]*>", "", RegexOptions.IgnoreCase));
+                    if (label.Length > 0 && !string.IsNullOrEmpty(href) && !IsImageUrl(href))
+                        parts.Add(new StrategePart { Kind = "link", Text = label, Url = Absolute(href) });
+                    else if (label.Length > 0)
+                        parts.Add(new StrategePart { Kind = "text", Text = label });
+                }
+                else
+                {
+                    var label = Plain(inner);
+                    if (label.Length > 0)
+                        parts.Add(new StrategePart { Kind = "link", Text = label, Url = string.IsNullOrEmpty(href) ? null : Absolute(href) });
+                }
+
                 i = close < 0 ? end + 1 : close + 4;
                 continue;
+            }
+            else if (BackgroundUrl(tag) is { Length: > 0 } background)
+            {
+                Flush();
+                parts.Add(new StrategePart { Kind = "image", Url = Absolute(background), Text = "" });
             }
             else if (tag.Contains("spoiler", StringComparison.OrdinalIgnoreCase) && !tag.StartsWith("</", StringComparison.Ordinal))
             {
@@ -483,6 +513,66 @@ public static class StrategePages
         while (end < tag.Length && char.IsLetter(tag[end]))
             end++;
         return tag[i..end].ToLowerInvariant();
+    }
+
+    private static readonly string[] LazyImageAttrs = ["data-src", "data-original", "data-lazy-src", "data-image"];
+
+    /// <summary>
+    /// The address to keep. A wrapping link to a picture beats the thumbnail in the tag, and a
+    /// lazy-load attribute beats a placeholder <c>src</c>.
+    /// </summary>
+    private static string? BestImageUrl(string tag)
+    {
+        foreach (var name in LazyImageAttrs)
+        {
+            var value = Attr(tag, name);
+            if (!string.IsNullOrWhiteSpace(value) && !IsPlaceholder(value))
+                return value;
+        }
+
+        var src = Attr(tag, "src");
+        if (!string.IsNullOrWhiteSpace(src) && !IsPlaceholder(src))
+            return src;
+
+        return BackgroundUrl(tag);
+    }
+
+    private static string? FirstImage(string html)
+    {
+        var match = Regex.Match(html, @"<img\b[^>]*>", RegexOptions.IgnoreCase);
+        return match.Success ? BestImageUrl(match.Value) : BackgroundUrl(html);
+    }
+
+    private static string? BackgroundUrl(string? tag)
+    {
+        if (string.IsNullOrEmpty(tag))
+            return null;
+
+        var match = Regex.Match(tag, @"background-image\s*:\s*url\(\s*['""]?([^'"")\s]+)", RegexOptions.IgnoreCase);
+        return match.Success ? WebUtility.HtmlDecode(match.Groups[1].Value) : null;
+    }
+
+    private static bool IsImageUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+            return false;
+
+        var path = url.Split('?', '#')[0];
+        return path.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase)
+            || path.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase)
+            || path.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
+            || path.EndsWith(".gif", StringComparison.OrdinalIgnoreCase)
+            || path.EndsWith(".webp", StringComparison.OrdinalIgnoreCase)
+            || path.EndsWith(".bmp", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsPlaceholder(string url)
+    {
+        var path = url.Split('?', '#')[0];
+        return path.Contains("blank", StringComparison.OrdinalIgnoreCase)
+            || path.Contains("pixel", StringComparison.OrdinalIgnoreCase)
+            || path.Contains("spacer", StringComparison.OrdinalIgnoreCase)
+            || path.EndsWith(".svg", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string? Attr(string tag, string name)
@@ -605,7 +695,8 @@ public sealed class StrategeTipCache
         try
         {
             var read = JsonSerializer.Deserialize<StrategeGameTips>(File.ReadAllText(path), JsonOptions);
-            if (read == null || read.Schema != StrategeGameTips.CurrentSchema)
+            // Schema 1 and the missing field are the parses that stored an avatar tag as the author.
+            if (read == null || read.Schema < 2)
                 return new StrategeGameTips { AppId = appId };
 
             return read;
@@ -620,7 +711,8 @@ public sealed class StrategeTipCache
     public void Save(StrategeGameTips tips)
     {
         Directory.CreateDirectory(_root);
-        tips.Schema = StrategeGameTips.CurrentSchema;
+        if (tips.Schema == 0 || tips.Schema >= StrategeGameTips.CurrentSchema)
+            tips.Schema = StrategeGameTips.CurrentSchema;
         var path = PathFor(tips.AppId);
         var temporary = path + ".tmp";
         File.WriteAllText(temporary, JsonSerializer.Serialize(tips, JsonOptions));
@@ -640,6 +732,17 @@ public sealed class StrategeTipCache
         if (!string.IsNullOrEmpty(platform))
             current.Platform = platform;
         current.Achievements[apiName] = tips;
+        Save(current);
+    }
+
+    public string ImagesDirectory(string appId) => Path.Combine(_root, "images", appId);
+
+    /// <summary>A finished collection stored the pictures, so the refresh hint can go.</summary>
+    public void MarkCurrent(string appId)
+    {
+        var current = Load(appId);
+        current.AppId = appId;
+        current.Schema = StrategeGameTips.CurrentSchema;
         Save(current);
     }
 }
@@ -684,13 +787,17 @@ public sealed class TipHeaderState
         }
 
         var stale = now - newest.Value > StrategePages.StaleAfter;
+        var pictures = cache.NeedsImageRefresh;
         var stamp = newest.Value.ToLocalTime().ToString("dd.MM.yyyy HH:mm");
+        var label = pictures
+            ? $"Собраны: {stamp} · есть новые картинки — обновите"
+            : stale ? $"Собраны: {stamp} · устарели" : $"Собраны: {stamp}";
         return new TipHeaderState
         {
             Visible = true,
             ButtonText = "Обновить подсказки",
-            Label = stale ? $"Собраны: {stamp} · устарели" : $"Собраны: {stamp}",
-            Highlighted = stale,
+            Label = label,
+            Highlighted = stale || pictures,
             Enabled = true
         };
     }
@@ -885,6 +992,7 @@ public sealed class StrategeTipService : IDisposable
         if (platform == null || trophies == null)
         {
             StoreMissing(job, pending, slug, null);
+            _cache.MarkCurrent(job.AppId);
             return;
         }
 
@@ -893,11 +1001,13 @@ public sealed class StrategeTipService : IDisposable
         foreach (var achievement in pending)
         {
             _lifetime.Token.ThrowIfCancellationRequested();
-            var tips = await LoadOneAsync(platform, slug, achievement.EnglishName, byName, _lifetime.Token).ConfigureAwait(false);
+            var tips = await LoadOneAsync(job.AppId, platform, slug, achievement.EnglishName, byName, _lifetime.Token).ConfigureAwait(false);
             _cache.SaveAchievement(job.AppId, achievement.ApiName, tips, slug, platform);
             job.Done++;
             Publish(job, achievement.ApiName, tips);
         }
+
+        _cache.MarkCurrent(job.AppId);
     }
 
     private void StoreMissing(
@@ -1109,6 +1219,7 @@ public sealed class StrategeTipService : IDisposable
     }
 
     private async Task<StrategeAchievementTips> LoadOneAsync(
+        string appId,
         string platform,
         string gameSlug,
         string englishName,
@@ -1155,6 +1266,7 @@ public sealed class StrategeTipService : IDisposable
             tips.AddRange(StrategePages.ParseTips(html));
         }
 
+        await StoreImages(appId, tips, cancellationToken).ConfigureAwait(false);
         return new StrategeAchievementTips
         {
             Status = "ok",
@@ -1162,6 +1274,52 @@ public sealed class StrategeTipService : IDisposable
             FetchedUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
             Tips = tips
         };
+    }
+
+    private async Task StoreImages(string appId, List<StrategeTip> tips, CancellationToken cancellationToken)
+    {
+        foreach (var tip in tips)
+            await StoreImages(appId, tip, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task StoreImages(string appId, StrategeTip tip, CancellationToken cancellationToken)
+    {
+        foreach (var part in tip.Parts)
+        {
+            if (part.Kind != "image" || string.IsNullOrWhiteSpace(part.Url))
+                continue;
+
+            part.LocalPath = await DownloadImage(appId, part.Url, cancellationToken).ConfigureAwait(false);
+        }
+
+        foreach (var reply in tip.Replies)
+            await StoreImages(appId, reply, cancellationToken).ConfigureAwait(false);
+    }
+
+    private DateTimeOffset _lastImage = DateTimeOffset.MinValue;
+
+    private async Task<string?> DownloadImage(string appId, string url, CancellationToken cancellationToken)
+    {
+        var pause = _delay <= TimeSpan.Zero ? TimeSpan.Zero : StrategePages.ImageDelay;
+        var wait = _lastImage + pause - DateTimeOffset.UtcNow;
+        if (wait > TimeSpan.Zero)
+            await Task.Delay(wait, cancellationToken).ConfigureAwait(false);
+
+        _lastImage = DateTimeOffset.UtcNow;
+        try
+        {
+            Logger.Info($"Stratege image {url}");
+            var bytes = await _http.GetByteArrayAsync(url, cancellationToken).ConfigureAwait(false);
+            return StrategeImageCache.Write(url, _cache.ImagesDirectory(appId), bytes);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
+        {
+            if (cancellationToken.IsCancellationRequested)
+                throw;
+
+            Logger.Warn($"Could not store tip image '{url}': {ex.Message}");
+            return null;
+        }
     }
 
     private async Task<string?> GetAsync(string url, CancellationToken cancellationToken)
@@ -1234,7 +1392,7 @@ public static class StrategeImageCache
         if (string.IsNullOrWhiteSpace(url))
             return null;
 
-        var path = PathFor(url);
+        var path = PathFor(url, DirectoryPath);
         if (File.Exists(path) && new FileInfo(path).Length > 0)
             return path;
 
@@ -1247,14 +1405,7 @@ public static class StrategeImageCache
                 return path;
 
             var bytes = await Http.GetByteArrayAsync(url).ConfigureAwait(false);
-            if (bytes.Length == 0)
-                return null;
-
-            Directory.CreateDirectory(DirectoryPath);
-            var temporary = path + ".tmp";
-            await File.WriteAllBytesAsync(temporary, bytes).ConfigureAwait(false);
-            File.Move(temporary, path, overwrite: true);
-            return path;
+            return Write(url, DirectoryPath, bytes);
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException or UnauthorizedAccessException)
         {
@@ -1268,7 +1419,20 @@ public static class StrategeImageCache
         }
     }
 
-    private static string PathFor(string url)
+    public static string? Write(string url, string directory, byte[] bytes)
+    {
+        if (bytes.Length == 0)
+            return null;
+
+        var path = PathFor(url, directory);
+        Directory.CreateDirectory(directory);
+        var temporary = path + ".tmp";
+        File.WriteAllBytes(temporary, bytes);
+        File.Move(temporary, path, overwrite: true);
+        return path;
+    }
+
+    private static string PathFor(string url, string directory)
     {
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(url))).ToLowerInvariant();
         var ext = ".img";
@@ -1279,7 +1443,7 @@ public static class StrategeImageCache
                 ext = fromPath.ToLowerInvariant();
         }
 
-        return Path.Combine(DirectoryPath, hash + ext);
+        return Path.Combine(directory, hash + ext);
     }
 
     private static HttpClient Create()
