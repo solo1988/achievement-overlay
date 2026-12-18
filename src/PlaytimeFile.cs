@@ -36,15 +36,22 @@ public static class PlaytimeFile
             foreach (var name in new[] { "playtime.txt", "playtime" })
             {
                 var path = Path.Combine(folder, name);
-                if (!File.Exists(path))
-                    continue;
-                if (!TryReadSeconds(File.ReadAllText(path), out var seconds))
-                    continue;
-                var written = File.GetLastWriteTimeUtc(path);
-                if (best == null || seconds > best || (seconds == best && written > bestTime))
+                try
                 {
-                    best = seconds;
-                    bestTime = written;
+                    if (!File.Exists(path))
+                        continue;
+                    if (!TryReadSeconds(File.ReadAllText(path), out var seconds))
+                        continue;
+                    var written = File.GetLastWriteTimeUtc(path);
+                    if (best == null || seconds > best || (seconds == best && written > bestTime))
+                    {
+                        best = seconds;
+                        bestTime = written;
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    Logger.Warn($"Could not read playtime '{path}': {ex.Message}");
                 }
             }
         }

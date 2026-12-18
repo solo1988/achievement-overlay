@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Media;
 
 namespace AchievementOverlay;
@@ -71,6 +72,7 @@ public static class UiText
         Pair("Recent achievements", "Недавние достижения");
         Pair("Gearhead", "Механик");
         Pair("Achievement Connoisseur", "Знаток достижений");
+        Pair("Install and configure Achievement Overlay", "Установить и настроить Achievement Overlay");
         Pair("Add game", "Добавить игру");
         Pair("Next", "Далее");
         Pair("Browse for folder", "Выбрать папку");
@@ -308,6 +310,8 @@ public static class UiText
 
     public static string ConnoisseurTitle() => T("Achievement Connoisseur");
 
+    public static string ConnoisseurDescription() => T("Install and configure Achievement Overlay");
+
     public static readonly DependencyProperty OriginalsProperty = DependencyProperty.RegisterAttached(
         "Originals", typeof(Dictionary<DependencyProperty, string>), typeof(UiText));
 
@@ -323,27 +327,72 @@ public static class UiText
         {
             if (!seen.Add(node))
                 return;
-            Translate(node);
-            foreach (var child in LogicalTreeHelper.GetChildren(node))
+
+            // A plain TextBlock stores its words in Text. Writing that property replaces the
+            // implicit Run, so the walk must not then visit the collection it just rebuilt.
+            // A Hyperlink or Span stays put, and the Runs inside it are translated instead.
+            var skipLogical = false;
+            if (node is TextBlock block && ContainsOnlyRuns(block))
             {
-                if (child is DependencyObject logical)
+                Assign(block, TextBlock.TextProperty, block.Text);
+                skipLogical = true;
+            }
+
+            Translate(node);
+            if (!skipLogical)
+            {
+                var logicalChildren = new List<DependencyObject>();
+                foreach (var child in LogicalTreeHelper.GetChildren(node))
+                {
+                    if (child is DependencyObject logical)
+                        logicalChildren.Add(logical);
+                }
+
+                foreach (var logical in logicalChildren)
                     Walk(logical);
             }
 
-            var count = VisualTreeHelper.GetChildrenCount(node);
-            for (var i = 0; i < count; i++)
-                Walk(VisualTreeHelper.GetChild(node, i));
+            // A TextBlock's logical children are Runs, Hyperlinks and Spans. Those are content
+            // elements, not visuals, and GetChildrenCount throws on them.
+            if (node is Visual or System.Windows.Media.Media3D.Visual3D)
+            {
+                var count = VisualTreeHelper.GetChildrenCount(node);
+                for (var i = 0; i < count; i++)
+                    Walk(VisualTreeHelper.GetChild(node, i));
+            }
         }
 
         Walk(root);
     }
 
+    private static bool ContainsOnlyRuns(TextBlock block)
+    {
+        foreach (Inline inline in block.Inlines)
+        {
+            if (inline is not Run)
+                return false;
+        }
+
+        return true;
+    }
+
     private static void Translate(DependencyObject node)
     {
+        // Run carries the words. Hyperlink and Span only group child Runs, so they have nothing
+        // of their own to translate, and none of the three is a visual.
+        if (node is Run run)
+        {
+            Assign(run, Run.TextProperty, run.Text);
+            return;
+        }
+
+        if (node is not (Visual or System.Windows.Media.Media3D.Visual3D))
+            return;
+
         if (node is Window window)
             Assign(window, Window.TitleProperty, window.Title);
-        if (node is TextBlock block)
-            Assign(block, TextBlock.TextProperty, block.Text);
+        // TextBlock.Text is the joined text of its Runs. Writing it clears the inlines, which drops
+        // a Hyperlink and invalidates the walk, so the Runs are translated and the property is not.
         if (node is HeaderedContentControl header && header.Header is string headerText)
             Assign(header, HeaderedContentControl.HeaderProperty, headerText);
         if (node is ContentControl content && content.Content is string contentText)

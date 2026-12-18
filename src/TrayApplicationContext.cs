@@ -526,18 +526,22 @@ public sealed class TrayApplicationContext : ApplicationContext
         CloseLists();
 
         SettingsResult? result = null;
-        _settingsWindow = new SettingsWindow(_config, _startWithWindowsEnabled, AvailableLanguages(), _soundPlayer);
         try
         {
+            _settingsWindow = new SettingsWindow(_config, _startWithWindowsEnabled, AvailableLanguages(), _soundPlayer);
             if (_settingsWindow.ShowDialog() == true)
                 result = _settingsWindow.Result;
             if (result != null)
                 ApplySettings(result);
         }
+        catch (Exception ex)
+        {
+            Logger.Error($"Could not open Settings: {ex}");
+        }
         finally
         {
             _settingsWindow = null;
-            RebuildHotkeys(); // after a cancel this re-registers the unchanged value
+            RebuildHotkeys(); // after a cancel, or a crash, this re-registers the unchanged value
         }
 
         if (result != null)
