@@ -290,23 +290,100 @@ public static class UsefulSources
         return raw > 1000 ? raw / 3600.0 : raw;
     }
 
+    /// <summary>
+    /// Guide and walkthrough links only. Navigation, login and the site home are left out, and the
+    /// card title is the anchor text rather than the raw address.
+    /// </summary>
     public static IReadOnlyList<GuideCard> ParseGuideLinks(string html, string source, string host)
     {
         var list = new List<GuideCard>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (Match match in Regex.Matches(html ?? "", @"href=""([^""]+)""", RegexOptions.IgnoreCase))
+        var text = html ?? "";
+
+        void Add(string href, string? title)
         {
-            var href = WebUtility.HtmlDecode(match.Groups[1].Value);
-            if (!href.Contains(host, StringComparison.OrdinalIgnoreCase))
-                continue;
-            if (!href.StartsWith("http", StringComparison.OrdinalIgnoreCase))
-                href = "https://" + host.TrimEnd('/') + (href.StartsWith('/') ? href : "/" + href);
-            if (!seen.Add(href))
-                continue;
-            list.Add(new GuideCard { Title = href, Url = href, Source = source });
+            if (!TryGuideUrl(href, host, out var absolute))
+                return;
+            if (!seen.Add(absolute))
+                return;
+            var clean = CleanTitle(title);
+            list.Add(new GuideCard
+            {
+                Title = clean.Length > 0 ? clean : HumanizeSlug(absolute),
+                Url = absolute,
+                Source = source
+            });
         }
 
+        foreach (Match match in Regex.Matches(text, @"<a\b[^>]*href\s*=\s*[""']([^""']+)[""'][^>]*>(.*?)</a>", RegexOptions.IgnoreCase | RegexOptions.Singleline))
+            Add(match.Groups[1].Value, match.Groups[2].Value);
+        foreach (Match match in Regex.Matches(text, @"\[([^\]]+)\]\(([^)\s]+)\)"))
+            Add(match.Groups[2].Value, match.Groups[1].Value);
         return list;
+    }
+
+    private static bool TryGuideUrl(string href, string host, out string absolute)
+    {
+        absolute = "";
+        href = WebUtility.HtmlDecode(href ?? "").Trim();
+        if (href.Length == 0 || href.StartsWith('#') || href.StartsWith("javascript:", StringComparison.OrdinalIgnoreCase) || href.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var relative = href.StartsWith('/') && !href.StartsWith("//");
+        if (!relative && !href.Contains(host, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        if (relative)
+            href = "https://" + host.TrimEnd('/') + href;
+        else if (href.StartsWith("//"))
+            href = "https:" + href;
+
+        if (!Uri.TryCreate(href, UriKind.Absolute, out var uri))
+            return false;
+
+        var path = uri.AbsolutePath;
+        if (string.IsNullOrEmpty(path) || path == "/")
+            return false;
+
+        var lower = path.ToLowerInvariant();
+        foreach (var blocked in new[] { "/login", "/register", "/signin", "/signup", "/profile", "/forum", "/ads", "/account" })
+        {
+            if (lower.Contains(blocked, StringComparison.Ordinal))
+                return false;
+        }
+
+        var guide = lower.Contains("/guide/", StringComparison.Ordinal) && lower.TrimEnd('/').Length > lower.IndexOf("/guide/", StringComparison.Ordinal) + "/guide".Length;
+        var walkthrough = host.Contains("playground", StringComparison.OrdinalIgnoreCase) && lower.Contains("/walkthrough", StringComparison.Ordinal);
+        if (host.Contains("psnprofiles", StringComparison.OrdinalIgnoreCase))
+            walkthrough = false;
+        if (!guide && !walkthrough)
+            return false;
+
+        absolute = uri.GetLeftPart(UriPartial.Path);
+        return absolute.Length > 0;
+    }
+
+    private static string CleanTitle(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+            return "";
+        var text = Regex.Replace(raw, "<[^>]+>", " ");
+        text = WebUtility.HtmlDecode(text);
+        text = Regex.Replace(text, @"\s+", " ").Trim();
+        if (text.StartsWith("http", StringComparison.OrdinalIgnoreCase) || text.Contains("://", StringComparison.Ordinal))
+            return "";
+        return text;
+    }
+
+    private static string HumanizeSlug(string url)
+    {
+        var path = Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.AbsolutePath : url.Split('?', '#')[0];
+        var slug = path.Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries).LastOrDefault() ?? "";
+        var words = slug.Replace('-', ' ').Replace('_', ' ').Trim();
+        if (words.Length == 0)
+            return url;
+        return string.Join(' ', words.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(word =>
+            word.Length == 1 ? char.ToUpperInvariant(word[0]).ToString() : char.ToUpperInvariant(word[0]) + word[1..].ToLowerInvariant()));
     }
 
     public static bool MentionsGame(string title, string gameName)

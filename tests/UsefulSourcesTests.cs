@@ -180,6 +180,37 @@ public class UsefulParserTests
         Assert.Equal(60, times.CompleteHours);
         Assert.Equal("HLTB: 28ч / 45ч", times.Compact());
 
+        var psn = UsefulSources.ParseGuideLinks(
+            """
+            <a href="https://psnprofiles.com/login">Log in</a>
+            <a href="https://psnprofiles.com/">Home</a>
+            <a href="https://psnprofiles.com/forum/1">Forum</a>
+            <a href="https://psnprofiles.com/guide/123-the-witcher"><span>The Witcher — trophy guide</span></a>
+            <a href="/guide/city-17-secrets"></a>
+            <a href="https://psnprofiles.com/trophies/1">Trophies</a>
+            """,
+            "psnprofiles",
+            "psnprofiles.com");
+        Assert.Equal(2, psn.Count);
+        Assert.Equal("The Witcher — trophy guide", psn[0].Title);
+        Assert.EndsWith("/guide/123-the-witcher", psn[0].Url);
+        Assert.Equal("City 17 Secrets", psn[1].Title);
+
+        var play = UsefulSources.ParseGuideLinks(
+            """
+            <a href="https://www.playground.ru/login">Вход</a>
+            <a href="https://www.playground.ru/">Главная</a>
+            <a href="https://www.playground.ru/elden_ring/guide/map">Карта</a>
+            [Прохождение](https://www.playground.ru/game/guide/walkthrough)
+            <a href="https://www.playground.ru/ads/banner">Реклама</a>
+            """,
+            "playground",
+            "playground.ru");
+        Assert.Equal(2, play.Count);
+        Assert.Equal("Карта", play[0].Title);
+        Assert.Equal("Прохождение", play[1].Title);
+        Assert.DoesNotContain(play, card => card.Url.Contains("login", StringComparison.OrdinalIgnoreCase) || card.Url.Contains("/ads", StringComparison.OrdinalIgnoreCase));
+
         var init = UsefulSources.ParseHltbInit("""{"token":"abc","hpKey":"search","hpVal":"xyz"}""");
         Assert.Equal(("abc", "search", "xyz"), init);
     }
@@ -211,6 +242,18 @@ public class UiTextTests
                 if (!string.Equals(button.Content as string, "Save", StringComparison.Ordinal))
                     throw new InvalidOperationException(button.Content as string);
                 UiText.SetLanguage("ru");
+                var tip = new System.Windows.Controls.RadioButton { ToolTip = "Top left" };
+                panel.Children.Add(tip);
+                UiText.Apply(panel);
+                if (!string.Equals(tip.ToolTip as string, "Слева сверху", StringComparison.Ordinal))
+                    throw new InvalidOperationException(tip.ToolTip as string);
+                UiText.SetLanguage("en");
+                UiText.Apply(panel);
+                if (!string.Equals(button.Content as string, "Save", StringComparison.Ordinal))
+                    throw new InvalidOperationException(button.Content as string);
+                if (!string.Equals(tip.ToolTip as string, "Top left", StringComparison.Ordinal))
+                    throw new InvalidOperationException(tip.ToolTip as string);
+                UiText.SetLanguage("ru");
             }
             catch (Exception ex)
             {
@@ -234,5 +277,17 @@ public class UiTextTests
         Assert.Equal("General", UiText.T("Общие"));
         Assert.Equal("Gearhead", UiText.T("Механик"));
         UiText.SetLanguage("ru");
+        Assert.Equal("Achievement Overlay — Настройки", UiText.T("Achievement Overlay — Settings"));
+        Assert.Equal("Слева сверху", UiText.T("Top left"));
+        Assert.Equal("Поиск в магазине Steam…", UiText.T("Searching the Steam store…"));
+        Assert.Equal("Скопировано в буфер.", UiText.T("Copied to the clipboard."));
+        Assert.Equal("панель геймпада", UiText.T("the gamepad panel"));
+        Assert.NotEqual(
+            "Fetches achievement schemas and icons while adding a game. Get one at steamcommunity.com/dev/apikey — it's only needed during that, so you can revoke it straight after.",
+            UiText.T("Fetches achievement schemas and icons while adding a game. Get one at steamcommunity.com/dev/apikey — it's only needed during that, so you can revoke it straight after."));
+        Assert.NotEqual(
+            "The tool searches the folder you pick — including deeply nested Unreal Engine paths — for the game's Steam library file (steam_api64.dll or steam_api.dll). That file's folder is where the achievement configuration will be written.",
+            UiText.T("The tool searches the folder you pick — including deeply nested Unreal Engine paths — for the game's Steam library file (steam_api64.dll or steam_api.dll). That file's folder is where the achievement configuration will be written."));
+        Assert.Contains("firecrawl.dev", UiText.T("The real text can be fetched from SteamDB, which is behind Cloudflare, so the tool reads it through Firecrawl — a hosted scraper. Create a free account at firecrawl.dev, copy your API key, and paste it below."));
     }
 }

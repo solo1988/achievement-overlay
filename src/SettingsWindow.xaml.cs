@@ -253,6 +253,7 @@ public partial class SettingsWindow : Window
             return;
         UiText.SetLanguage(UiLanguageBox.SelectedIndex == 1 ? "en" : "ru");
         UiText.Apply(this);
+        SteamKeyReveal.Text = SteamKeyPlain.IsVisible ? UiText.T("Hide") : UiText.T("Show");
     }
 
     private void OnBackdropChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -1006,7 +1007,7 @@ public partial class SettingsWindow : Window
         }
         catch (Exception ex)
         {
-            return ($"could not be scanned: {ex.Message}", "StatusWarn");
+            return ($"{UiText.T("could not be scanned:")} {ex.Message}", "StatusWarn");
         }
     }
 
@@ -1019,11 +1020,11 @@ public partial class SettingsWindow : Window
         try
         {
             var count = Directory.GetDirectories(path).Length;
-            return ($"found · {count} game folder{(count == 1 ? "" : "s")} inside", "StatusGood");
+            return ($"{UiText.T("found")} · {count} {(count == 1 ? UiText.T("game folder inside") : UiText.T("game folders inside"))}", "StatusGood");
         }
         catch (Exception ex)
         {
-            return ($"could not be read: {ex.Message}", "StatusWarn");
+            return ($"{UiText.T("could not be read:")} {ex.Message}", "StatusWarn");
         }
     }
 
@@ -1039,7 +1040,7 @@ public partial class SettingsWindow : Window
 
         SteamKeyPlain.Visibility = reveal ? Visibility.Visible : Visibility.Collapsed;
         SteamKeyMasked.Visibility = reveal ? Visibility.Collapsed : Visibility.Visible;
-        SteamKeyReveal.Text = reveal ? "Hide" : "Show";
+        SteamKeyReveal.Text = reveal ? UiText.T("Hide") : UiText.T("Show");
     }
 
     // --- Save ---
@@ -1055,7 +1056,7 @@ public partial class SettingsWindow : Window
         if (savesPaths.Length == 0)
             return (2, UiText.T("Add at least one GSE Saves folder — the app has nothing to watch without one, and won't start."));
         if (!savesPaths.Any(Directory.Exists))
-            return (2, "None of these GSE Saves folders exist:\r\n\r\n" + string.Join("\r\n", savesPaths));
+            return (2, UiText.T("None of these GSE Saves folders exist:\r\n\r\n") + string.Join("\r\n", savesPaths));
 
         if (SoundToggle.IsChecked == true && CustomSoundRadio.IsChecked == true)
         {
@@ -1065,7 +1066,7 @@ public partial class SettingsWindow : Window
             if (soundPath.Length == 0)
                 return (1, UiText.T("Choose a sound file, or select the built-in sound."));
             if (!File.Exists(soundPath))
-                return (1, $"Sound file not found:\r\n\r\n{soundPath}\r\n\r\nSelect the built-in sound to use the default.");
+                return (1, UiText.T("Sound file not found:\r\n\r\n") + soundPath + "\r\n\r\n" + UiText.T("Select the built-in sound to use the default."));
         }
 
         var clash = ShortcutRules.Clash(ShortcutBox.Text, GameShortcutBox.Text, AllGamesShortcutBox.Text);

@@ -93,7 +93,7 @@ public sealed partial class DiagnosticReportWindow : Window
             section.Label.Text = UiText.T(section.Title);
             // Without this a screen reader reads the row as "System.Windows.Controls.ListBoxItem":
             // the caption lives in a DockPanel the row cannot name itself from.
-            System.Windows.Automation.AutomationProperties.SetName(section.Row, section.Title);
+            System.Windows.Automation.AutomationProperties.SetName(section.Row, UiText.T(section.Title));
         }
 
         foreach (var choice in choices)
@@ -140,11 +140,11 @@ public sealed partial class DiagnosticReportWindow : Window
     /// <summary>Writes the page from one part: its heading, whether it is going, its summary and its pane.</summary>
     private void ShowSection(ReportSection section)
     {
-        PageTitleText.Text = section.Title;
+        PageTitleText.Text = UiText.T(section.Title);
         PageIntroText.Text = section.Description;
         IncludeToggle.Visibility = section.Optional ? Visibility.Visible : Visibility.Collapsed;
         IncludeToggle.IsChecked = section.Included;
-        IncludeLabel.Text = section.Optional ? "Include" : "Always included";
+        IncludeLabel.Text = section.Optional ? UiText.T("Include") : UiText.T("Always included");
         Pane.Text = section.Pane;
         Pane.ScrollToHome();
     }
@@ -190,7 +190,7 @@ public sealed partial class DiagnosticReportWindow : Window
             section.Label.TextDecorations = section.Included ? null : TextDecorations.Strikethrough;
             section.Chip.Visibility = section.Included ? Visibility.Collapsed : Visibility.Visible;
             System.Windows.Automation.AutomationProperties.SetName(
-                section.Row, section.Included ? section.Title : $"{section.Title}, left out");
+                section.Row, section.Included ? UiText.T(section.Title) : $"{UiText.T(section.Title)}, {UiText.T("left out")}");
         }
 
         ShowSection(Current);
@@ -198,7 +198,7 @@ public sealed partial class DiagnosticReportWindow : Window
         var usable = _reportText.Length > 0;
         CopyButton.IsEnabled = usable;
         SaveButton.IsEnabled = usable;
-        FooterStatus.Text = usable ? "" : "The report could not be built — see overlay.log.";
+        FooterStatus.Text = usable ? "" : UiText.T("The report could not be built — see overlay.log.");
     }
 
     /// <summary>
@@ -230,38 +230,53 @@ public sealed partial class DiagnosticReportWindow : Window
         if (node == null)
             return "";
         if (!included)
-            return "Left out. The report will record that you chose not to send it, rather than simply not have it.";
+            return UiText.T("Left out. The report will record that you chose not to send it, rather than simply not have it.");
 
         switch ((string?)node["status"])
         {
-            case "missing": return "That file is not there.";
-            case "unreadable": return "That file could not be read.";
-            case "unparsable": return "That file is not valid JSON. The report carries the start of it, so what is wrong with it is visible.";
-            case "not configured": return "This game has none.";
+            case "missing": return UiText.T("That file is not there.");
+            case "unreadable": return UiText.T("That file could not be read.");
+            case "unparsable": return UiText.T("That file is not valid JSON. The report carries the start of it, so what is wrong with it is visible.");
+            case "not configured": return UiText.T("This game has none.");
         }
 
         switch (title)
         {
             case "App and game":
                 var dirs = node["game"]?["settingsDirs"]?.AsArray().Count ?? 0;
-                return $"The app version and the build it came from, and the {dirs} steam_settings folder{(dirs == 1 ? "" : "s")} found for this game.";
+                var folderPattern = dirs == 1
+                    ? "The app version and the build it came from, and the {count} steam_settings folder found for this game."
+                    : "The app version and the build it came from, and the {count} steam_settings folders found for this game.";
+                return UiText.T(folderPattern).Replace("{count}", dirs.ToString());
             case "App config":
                 var settings = node["content"]?.AsObject().Count ?? 0;
-                return $"Your {settings} settings as the app reads them, with any API key replaced by {DiagnosticReport.Redacted}.";
+                return UiText.T("Your {count} settings as the app reads them, with any API key replaced by {redacted}.")
+                    .Replace("{count}", settings.ToString())
+                    .Replace("{redacted}", DiagnosticReport.Redacted);
             case "Log":
                 var sessions = node["sessions"]?.AsArray().Count ?? 0;
                 var lines = node["sessions"]?.AsArray().Sum(s => s?["lines"]?.AsArray().Count ?? 0) ?? 0;
                 var dropped = (int?)node["linesAboutOtherGamesRemoved"] ?? 0;
-                var removed = dropped > 0
-                    ? $", and {dropped} line{(dropped == 1 ? "" : "s")} about your other games removed"
-                    : "";
-                return $"The last {sessions} run{(sessions == 1 ? "" : "s")} of the app: {lines} lines, narrowed to this game{removed}.";
+                var removed = dropped <= 0
+                    ? ""
+                    : UiText.T(dropped == 1
+                        ? ", and {dropped} line about your other games removed"
+                        : ", and {dropped} lines about your other games removed").Replace("{dropped}", dropped.ToString());
+                var runPattern = sessions == 1
+                    ? "The last {sessions} run of the app: {lines} lines, narrowed to this game{removed}."
+                    : "The last {sessions} runs of the app: {lines} lines, narrowed to this game{removed}.";
+                return UiText.T(runPattern)
+                    .Replace("{sessions}", sessions.ToString())
+                    .Replace("{lines}", lines.ToString())
+                    .Replace("{removed}", removed);
             case "Achievement schema":
                 var achievements = node["content"]?.AsArray().Count ?? 0;
-                return $"The game's {achievements} achievement definitions, where its names, text and icons come from.";
+                return UiText.T("The game's {count} achievement definitions, where its names, text and icons come from.")
+                    .Replace("{count}", achievements.ToString());
             case "Save file":
                 var entries = node["content"]?.AsObject().Count ?? 0;
-                return $"The emulator's record of what you have unlocked: {entries} entries.";
+                return UiText.T("The emulator's record of what you have unlocked: {count} entries.")
+                    .Replace("{count}", entries.ToString());
             default:
                 return "";
         }
@@ -277,7 +292,7 @@ public sealed partial class DiagnosticReportWindow : Window
             // WinForms' Clipboard retries when another process holds it; WPF's throws. A failed copy
             // must not take the tray down with it.
             System.Windows.Forms.Clipboard.SetText(_reportText);
-            FooterStatus.Text = "Copied to the clipboard.";
+            FooterStatus.Text = UiText.T("Copied to the clipboard.");
         }
         catch (Exception ex)
         {
@@ -306,14 +321,14 @@ public sealed partial class DiagnosticReportWindow : Window
         {
             File.WriteAllText(dialog.FileName, _reportText);
             Logger.Info($"Saved diagnostic report for appid {choice.AppId} to '{dialog.FileName}'.");
-            FooterStatus.Text = $"Saved to {dialog.FileName}";
+            FooterStatus.Text = UiText.T("Saved to {path}").Replace("{path}", dialog.FileName);
             Process.Start("explorer.exe", $"/select,\"{dialog.FileName}\"");
         }
         catch (Exception ex)
         {
             Logger.Error($"Could not save the diagnostic report: {ex.Message}");
             // Qualified: WinForms is in global scope here, and both namespaces have a MessageBox.
-            System.Windows.MessageBox.Show(this, $"Could not save the report:\r\n\r\n{ex.Message}",
+            System.Windows.MessageBox.Show(this, UiText.T("Could not save the report:\r\n\r\n") + ex.Message,
                 "Achievement Overlay", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }

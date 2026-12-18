@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 
@@ -203,6 +204,84 @@ public static class UiText
         Pair("Defender exclusions added — continuing…", "Исключения Defender добавлены — продолжаем…");
         Pair("Defender exclusion cancelled — administrator approval was declined.", "Исключение Defender отменено — права администратора не дали.");
         Pair("Windows will ask for administrator approval, then adding the game continues automatically.", "Windows запросит права администратора, затем добавление игры продолжится само.");
+        Pair("Achievement Overlay — Settings", "Achievement Overlay — Настройки");
+        Pair("Fetches achievement schemas and icons while adding a game. Get one at steamcommunity.com/dev/apikey — it's only needed during that, so you can revoke it straight after.", "Нужен, чтобы при добавлении игры получить схему достижений и значки. Ключ выдаётся на steamcommunity.com/dev/apikey — он нужен только на это время, потом его можно отозвать.");
+        Pair("Fills in hidden-achievement descriptions from SteamDB. Leave it empty and those stay as placeholders.", "Заполняет описания скрытых достижений со SteamDB. Если оставить пустым, останутся заглушки.");
+        Pair("Posts each new unlock in the background. The popup does not wait for the server. Only unlocks that happen while this is on are sent. One that fails is kept and tried again later, including after a restart. One the server has already accepted is not sent again.", "Отправляет каждое новое открытие в фоне. Окно не ждёт ответа сервера. Уходят только открытия, случившиеся пока выключатель включён. Неудачная отправка сохраняется и повторяется позже, в том числе после перезапуска. То, что сервер уже принял, повторно не отправляется.");
+        Pair("Where the unlock is posted. Leave it as the default to use the same server the previous listener called.", "Куда отправляется открытие. Оставьте значение по умолчанию, чтобы использовать тот же сервер, что и прежняя программа.");
+        Pair("Sent as user_id, a whole number. The server uses it to tell your unlocks from someone else's.", "Передаётся как user_id, целое число. По нему сервер отличает ваши открытия от чужих.");
+        Pair("Added to the time recorded in the unlock file. 3 matches the previous listener, which added three hours. 0 sends the time unchanged.", "Прибавляется к времени в файле открытий. 3 совпадает с прежней программой, которая добавляла три часа. 0 отправляет время как есть.");
+        Pair("Top left", "Слева сверху");
+        Pair("Top centre", "Сверху по центру");
+        Pair("Top right", "Справа сверху");
+        Pair("Bottom left", "Слева снизу");
+        Pair("Bottom centre", "Снизу по центру");
+        Pair("Bottom right", "Справа снизу");
+        Pair("None of these GSE Saves folders exist:\r\n\r\n", "Ни одна из этих папок GSE Saves не существует:\r\n\r\n");
+        Pair("Sound file not found:\r\n\r\n", "Файл звука не найден:\r\n\r\n");
+        Pair("Select the built-in sound to use the default.", "Выберите встроенный звук, чтобы использовать звук по умолчанию.");
+        Pair("could not be scanned:", "не удалось просмотреть:");
+        Pair("could not be read:", "не удалось прочитать:");
+        Pair("game folder inside", "папка игры внутри");
+        Pair("game folders inside", "папок игр внутри");
+        Pair("'{shortcut}' is assigned to both {a} and {b}. Each one needs its own combination.", "'{shortcut}' назначено и {a}, и {b}. Каждому нужно своё сочетание.");
+        Pair("recent achievements", "недавние достижения");
+        Pair("current game", "текущая игра");
+        Pair("all games", "все игры");
+        Pair("Config file not found", "Файл конфигурации не найден");
+        Pair("Config file is invalid", "Файл конфигурации повреждён");
+        Pair("Expected config.json next to the executable.", "Ожидался config.json рядом с программой.");
+        Pair("Check log file for more details.", "Подробности в файле журнала.");
+        Pair("No valid 'gseSavesPaths' directories found.", "Не найдено ни одной существующей папки из gseSavesPaths.");
+        Pair("the recent achievements panel", "панель недавних достижений");
+        Pair("the current-game list", "список текущей игры");
+        Pair("the all-games window", "окно всех игр");
+        Pair("the gamepad panel", "панель геймпада");
+        Pair("The tool searches the folder you pick — including deeply nested Unreal Engine paths — for the game's Steam library file (steam_api64.dll or steam_api.dll). That file's folder is where the achievement configuration will be written.", "Инструмент ищет в выбранной папке, включая глубоко вложенные пути Unreal Engine, файл библиотеки Steam (steam_api64.dll или steam_api.dll). Конфигурация достижений будет записана в папку этого файла.");
+        Pair("This game's AppID couldn't be detected automatically. Every Steam game has a unique numeric ID — for example, 1601580 is Frostpunk 2. You can read it from the game's Steam store URL (the number in store.steampowered.com/app/<id>/) or from SteamDB.", "AppID этой игры не определился сам. У каждой игры Steam есть свой числовой ID — например, 1601580 это Frostpunk 2. Его видно в адресе страницы магазина (число в store.steampowered.com/app/<id>/) или на SteamDB.");
+        Pair("Look up a game on SteamDB", "Найти игру на SteamDB");
+        Pair("A free personal key tied to your Steam account. The tool uses it to read the game's official achievement schema — names, descriptions, and icon URLs — from Steam's Web API (api.steampowered.com). It's sent only to Steam and saved in this app's config, so you enter it once and reuse it for every game. You don't need to own the game on this account — any valid key can read any game's public achievement list.\r\n\r\nNote: the key is stored unencrypted in config.json. If that's a concern, you can revoke it on the same page right after the game is added — it's only needed while adding a game (you'll just enter a fresh key next time you add one).", "Бесплатный личный ключ, привязанный к аккаунту Steam. Инструмент читает им официальную схему достижений — названия, описания и адреса значков — через Web API Steam (api.steampowered.com). Ключ уходит только в Steam и сохраняется в настройках этой программы, поэтому его вводят один раз. Владеть игрой на этом аккаунте не нужно: любой действующий ключ читает публичный список достижений любой игры.\r\n\r\nКлюч хранится в config.json без шифрования. Если это важно, его можно отозвать на той же странице сразу после добавления игры — он нужен только пока игру добавляют (в следующий раз введёте новый).");
+        Pair("Get a Steam Web API key", "Получить ключ Steam Web API");
+        Pair("The real text can be fetched from SteamDB, which is behind Cloudflare, so the tool reads it through Firecrawl — a hosted scraper. Create a free account at firecrawl.dev, copy your API key, and paste it below.", "Настоящий текст можно взять со SteamDB, а он за Cloudflare, поэтому инструмент читает его через Firecrawl. Создайте бесплатный аккаунт на firecrawl.dev, скопируйте ключ API и вставьте его ниже.");
+        Pair("Leave it blank to skip — hidden achievements will just show a placeholder description.", "Оставьте пустым, чтобы пропустить — у скрытых достижений останется описание-заглушка.");
+        Pair("Review the options below, then add the game. The overlay starts tracking it right away — no restart.", "Проверьте параметры ниже и добавьте игру. Оверлей начнёт её отслеживать сразу, перезапуск не нужен.");
+        Pair("To track achievements, the overlay replaces the game's Steam library (steam_api64.dll) with GBE's drop-in version. GBE emulates the Steam API locally and records each unlock to a file this app watches, so tracking works without Steam running.\r\n\r\nWith this on, the original library is first copied to steam_api64.dll.original — keep it so you can restore the game's normal Steam integration later (it's also the file the tool reads to generate the interface list GBE needs).", "Чтобы отслеживать достижения, оверлей заменяет библиотеку Steam игры (steam_api64.dll) на версию GBE. GBE эмулирует Steam API локально и записывает каждое открытие в файл, за которым следит эта программа, поэтому Steam может быть не запущен.\r\n\r\nЕсли флажок включён, исходная библиотека сначала копируется в steam_api64.dll.original — сохраните её, чтобы потом вернуть обычную интеграцию со Steam (из неё же инструмент читает список интерфейсов для GBE).");
+        Pair("GBE provides the Steam emulator that's copied into the game (and the tool that lists its Steam interfaces). The latest release is downloaded here and reused for future games — you don't need it to play, but keeping it avoids re-downloading.\r\n\r\nUncheck this to reuse a GBE release already in the folder (for example if Windows Defender blocks the download); that's only possible when the folder already contains one.", "GBE — это эмулятор Steam, который копируется в игру (и инструмент, который перечисляет её интерфейсы Steam). Свежий выпуск скачивается сюда и используется для следующих игр. Для игры он не нужен, но сохранённая копия избавляет от повторной загрузки.\r\n\r\nСнимите флажок, чтобы взять выпуск GBE, который уже лежит в папке (например, если Windows Defender блокирует загрузку). Это возможно, только когда в папке он уже есть.");
+        Pair("This can take a minute the first time, while the GBE emulator is downloaded.", "В первый раз это может занять минуту, пока скачивается эмулятор GBE.");
+        Pair("Guessed {appid} from a Steam store search — please verify it's the right game.", "AppID {appid} угадан поиском в магазине Steam — проверьте, что это нужная игра.");
+        Pair("Out of {total} achievements in this game, {hidden} are hidden — Steam leaves their descriptions blank.", "Из {total} достижений этой игры {hidden} скрыты — Steam не отдаёт их описания.");
+        Pair("Enter the game's Steam AppID.", "Введите Steam AppID игры.");
+        Pair("A Steam Web API key is required.\nGet one at https://steamcommunity.com/dev/apikey", "Нужен ключ Steam Web API.\nЕго можно получить на https://steamcommunity.com/dev/apikey");
+        Pair("Couldn't fetch achievements for AppID {appid}:\r\n{message}\r\n\r\nThis usually means a wrong AppID or Steam Web API key. Continue anyway?", "Не удалось получить достижения для AppID {appid}:\r\n{message}\r\n\r\nОбычно это неверный AppID или ключ Steam Web API. Продолжить всё равно?");
+        Pair("A Steam emulator configuration already exists here:\r\n\r\n", "Конфигурация эмулятора Steam уже есть здесь:\r\n\r\n");
+        Pair("Overwrite it?", "Перезаписать её?");
+        Pair("Configuration already exists", "Конфигурация уже существует");
+        Pair("Searching the Steam store…", "Поиск в магазине Steam…");
+        Pair("Cancelled.", "Отменено.");
+        Pair("Game configured, but updating the overlay failed:", "Игра настроена, но обновить оверлей не удалось:");
+        Pair("✓ Game added with warnings (see above). The overlay is now tracking it.", "✓ Игра добавлена с предупреждениями (см. выше). Оверлей уже её отслеживает.");
+        Pair("✗ Could not add the game — go back and fix the issue above.", "✗ Не удалось добавить игру — вернитесь и исправьте ошибку выше.");
+        Pair("✗ Failed — see the error above.", "✗ Ошибка — смотрите сообщение выше.");
+        Pair("Could not add Defender exclusions automatically. Add them manually in Windows Security, or point the Advanced 'GBE release folder' at a pre-extracted GBE release.", "Не удалось добавить исключения Defender автоматически. Добавьте их вручную в «Безопасности Windows» или укажите в дополнительных параметрах папку с уже распакованным выпуском GBE.");
+        Pair("Always included", "Всегда включено");
+        Pair("Copied to the clipboard.", "Скопировано в буфер.");
+        Pair("Saved to {path}", "Сохранено в {path}");
+        Pair("Could not save the report:\r\n\r\n", "Не удалось сохранить отчёт:\r\n\r\n");
+        Pair("The report could not be built — see overlay.log.", "Не удалось собрать отчёт — смотрите overlay.log.");
+        Pair("Left out. The report will record that you chose not to send it, rather than simply not have it.", "Не включено. В отчёте будет записано, что вы решили это не отправлять, а не то, что данных не было.");
+        Pair("That file is not there.", "Этого файла нет.");
+        Pair("That file could not be read.", "Этот файл не удалось прочитать.");
+        Pair("That file is not valid JSON. The report carries the start of it, so what is wrong with it is visible.", "Этот файл — неверный JSON. В отчёте есть его начало, чтобы было видно, что с ним не так.");
+        Pair("This game has none.", "У этой игры их нет.");
+        Pair("The app version and the build it came from, and the {count} steam_settings folder found for this game.", "Версия программы и сборка, из которой она взята, и {count} папка steam_settings, найденная для этой игры.");
+        Pair("The app version and the build it came from, and the {count} steam_settings folders found for this game.", "Версия программы и сборка, из которой она взята, и {count} папок steam_settings, найденных для этой игры.");
+        Pair("Your {count} settings as the app reads them, with any API key replaced by {redacted}.", "Ваши настройки ({count}), как их читает программа; ключи API заменены на {redacted}.");
+        Pair("The last {sessions} run of the app: {lines} lines, narrowed to this game{removed}.", "Последний запуск программы: {lines} строк, только эта игра{removed}.");
+        Pair("The last {sessions} runs of the app: {lines} lines, narrowed to this game{removed}.", "Последние запуски программы ({sessions}): {lines} строк, только эта игра{removed}.");
+        Pair(", and {dropped} line about your other games removed", ", и убрана {dropped} строка о других играх");
+        Pair(", and {dropped} lines about your other games removed", ", и убрано {dropped} строк о других играх");
+        Pair("The game's {count} achievement definitions, where its names, text and icons come from.", "Определения достижений этой игры ({count}): отсюда берутся названия, текст и значки.");
+        Pair("The emulator's record of what you have unlocked: {count} entries.", "Запись эмулятора о полученных достижениях: {count} записей.");
     }
 
     public static string Language { get; private set; } = Russian;
@@ -229,8 +308,8 @@ public static class UiText
 
     public static string ConnoisseurTitle() => T("Achievement Connoisseur");
 
-    public static readonly DependencyProperty OriginalProperty = DependencyProperty.RegisterAttached(
-        "Original", typeof(string), typeof(UiText));
+    public static readonly DependencyProperty OriginalsProperty = DependencyProperty.RegisterAttached(
+        "Originals", typeof(Dictionary<DependencyProperty, string>), typeof(UiText));
 
     /// <summary>
     /// Translates text, button and tab content, and the window title. The first string is remembered,
@@ -269,16 +348,26 @@ public static class UiText
             Assign(header, HeaderedContentControl.HeaderProperty, headerText);
         if (node is ContentControl content && content.Content is string contentText)
             Assign(content, ContentControl.ContentProperty, contentText);
+        if (node is FrameworkElement element && element.ToolTip is string tip)
+            Assign(element, FrameworkElement.ToolTipProperty, tip);
+        var automationName = AutomationProperties.GetName(node);
+        if (!string.IsNullOrEmpty(automationName))
+            Assign(node, AutomationProperties.NameProperty, automationName);
     }
 
     private static void Assign(DependencyObject target, DependencyProperty property, string current)
     {
-        var original = target.GetValue(OriginalProperty) as string;
-        if (original == null)
+        if (target.GetValue(OriginalsProperty) is not Dictionary<DependencyProperty, string> originals)
+        {
+            originals = new Dictionary<DependencyProperty, string>();
+            target.SetValue(OriginalsProperty, originals);
+        }
+
+        if (!originals.TryGetValue(property, out var original))
         {
             if (string.IsNullOrEmpty(current))
                 return;
-            target.SetValue(OriginalProperty, current);
+            originals[property] = current;
             original = current;
         }
 

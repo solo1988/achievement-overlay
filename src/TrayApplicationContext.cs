@@ -71,13 +71,13 @@ public sealed class TrayApplicationContext : ApplicationContext
         catch (Exception ex) when (ex is JsonException or IOException or InvalidOperationException)
         {
             Logger.Error($"Config error: '{AppConfig.ConfigFilePath}': {ex.Message}");
-            var heading = ex is FileNotFoundException ? "Config file not found" : "Config file is invalid";
+            var heading = ex is FileNotFoundException ? UiText.T("Config file not found") : UiText.T("Config file is invalid");
             var detail = ex switch
             {
-                FileNotFoundException => "Expected config.json next to the executable.",
+                FileNotFoundException => UiText.T("Expected config.json next to the executable."),
                 JsonException je => je.Message.Split('.')[0] + ".",
                 InvalidOperationException ioe => ioe.Message.Replace("Invalid config: ", ""),
-                _ => "Check log file for more details."
+                _ => UiText.T("Check log file for more details.")
             };
             ShowConfigError(heading, detail);
             return;
@@ -103,7 +103,7 @@ public sealed class TrayApplicationContext : ApplicationContext
         var validSavesPaths = WatchableGseSavesPaths();
         if (validSavesPaths.Length == 0)
         {
-            ShowConfigError("Config file is invalid", "No valid 'gseSavesPaths' directories found.");
+            ShowConfigError(UiText.T("Config file is invalid"), UiText.T("No valid 'gseSavesPaths' directories found."));
             return;
         }
 
@@ -551,10 +551,10 @@ public sealed class TrayApplicationContext : ApplicationContext
     /// </summary>
     private void WarnIfShortcutsUnavailable(IReadOnlyDictionary<string, object?> changed)
     {
-        WarnOne(changed, nameof(SettingsData.RecentAchievementsShortcut), _config.RecentAchievementsShortcut, _hotkey, "the recent achievements panel");
-        WarnOne(changed, nameof(SettingsData.GameAchievementsShortcut), _config.GameAchievementsShortcut, _gameHotkey, "the current-game list");
-        WarnOne(changed, nameof(SettingsData.AllGamesShortcut), _config.AllGamesShortcut, _allGamesHotkey, "the all-games window");
-        WarnOne(changed, nameof(SettingsData.PanelShortcut), _config.PanelShortcut, _panelHotkey, "the gamepad panel");
+        WarnOne(changed, nameof(SettingsData.RecentAchievementsShortcut), _config.RecentAchievementsShortcut, _hotkey, UiText.T("the recent achievements panel"));
+        WarnOne(changed, nameof(SettingsData.GameAchievementsShortcut), _config.GameAchievementsShortcut, _gameHotkey, UiText.T("the current-game list"));
+        WarnOne(changed, nameof(SettingsData.AllGamesShortcut), _config.AllGamesShortcut, _allGamesHotkey, UiText.T("the all-games window"));
+        WarnOne(changed, nameof(SettingsData.PanelShortcut), _config.PanelShortcut, _panelHotkey, UiText.T("the gamepad panel"));
     }
 
     private static void WarnOne(
@@ -884,7 +884,7 @@ public sealed class TrayApplicationContext : ApplicationContext
             Buttons = { TaskDialogButton.OK }
         };
         if (!string.IsNullOrEmpty(logContent))
-            page.Expander = new TaskDialogExpander { Text = logContent, CollapsedButtonText = "Details", ExpandedButtonText = "Details", Position = TaskDialogExpanderPosition.AfterFootnote };
+            page.Expander = new TaskDialogExpander { Text = logContent, CollapsedButtonText = UiText.T("Details"), ExpandedButtonText = UiText.T("Details"), Position = TaskDialogExpanderPosition.AfterFootnote };
         TaskDialog.ShowDialog(page);
         Environment.Exit(1);
     }
