@@ -73,6 +73,8 @@ public static class UiText
         Pair("Gearhead", "Механик");
         Pair("Achievement Connoisseur", "Знаток достижений");
         Pair("Install and configure Achievement Overlay", "Установить и настроить Achievement Overlay");
+        Pair("Playtime:", "Время в игре:");
+        Pair("Useful links", "Ссылки для Полезного");
         Pair("Add game", "Добавить игру");
         Pair("Next", "Далее");
         Pair("Browse for folder", "Выбрать папку");

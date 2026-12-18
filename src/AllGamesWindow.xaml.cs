@@ -23,6 +23,8 @@ public partial class AllGamesWindow : Window
     private readonly string? _screenshotRoot;
     private readonly IEnumerable<string>? _linkTemplates;
     private readonly IReadOnlyDictionary<string, string>? _linkOverrides;
+    private readonly Dictionary<string, string> _usefulUrls;
+    private readonly Action<string, string, string>? _writeUsefulUrl;
 
     public AllGamesWindow(
         IReadOnlyList<GameAchievementList> games,
@@ -31,13 +33,16 @@ public partial class AllGamesWindow : Window
         Action<string, string>? writeStrategeUrl = null,
         string? screenshotRoot = null,
         IEnumerable<string>? linkTemplates = null,
-        IReadOnlyDictionary<string, string>? linkOverrides = null)
+        IReadOnlyDictionary<string, string>? linkOverrides = null,
+        Action<string, string, string>? writeUsefulUrl = null)
     {
         _readStrategeUrl = readStrategeUrl;
         _writeStrategeUrl = writeStrategeUrl;
         _screenshotRoot = screenshotRoot;
         _linkTemplates = linkTemplates;
         _linkOverrides = linkOverrides;
+        _usefulUrls = new Dictionary<string, string>(linkOverrides ?? new Dictionary<string, string>(), StringComparer.Ordinal);
+        _writeUsefulUrl = writeUsefulUrl;
         _games = games.ToList();
         InitializeComponent();
         DialogChrome.ApplyThemeBrushes(Resources);
@@ -132,6 +137,7 @@ public partial class AllGamesWindow : Window
                 TipHeaderBinder.Apply(TipsButton, TipsLabel, TipHeaderState.Hidden, Resources);
             if (StrategeUrlRow != null)
                 StrategeUrlRow.Visibility = Visibility.Collapsed;
+            ShowUsefulLinks(null);
             DetailTitle.Text = "";
             DetailSummary.Text = "";
             Rows.ItemsSource = null;
@@ -149,6 +155,7 @@ public partial class AllGamesWindow : Window
             StrategeUrlRow.Visibility = Visibility.Visible;
             StrategeUrlBox.Text = _readStrategeUrl?.Invoke(game.AppId) ?? "";
         }
+        ShowUsefulLinks(game.AppId);
         GuidesButton.Visibility = Visibility.Visible;
         var visibility = SelectedVisibility();
         var rows = AchievementCatalog.Filter(game.Achievements, visibility);
@@ -171,6 +178,30 @@ public partial class AllGamesWindow : Window
             return;
 
         _writeStrategeUrl(_shown.AppId, StrategeUrlBox.Text.Trim());
+    }
+
+    private void ShowUsefulLinks(string? appId)
+    {
+        if (UsefulLinksExpander == null || UsefulLinksPanel == null)
+            return;
+        if (appId == null)
+        {
+            UsefulLinksExpander.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        UsefulLinkEditor.Fill(UsefulLinksExpander, UsefulLinksPanel, appId, _usefulUrls, _writeUsefulUrl == null ? null : SaveUseful);
+    }
+
+    private void SaveUseful(string appId, string source, string url)
+    {
+        _writeUsefulUrl?.Invoke(appId, source, url);
+        var key = LinkTemplates.OverrideKey(appId, source);
+        var normalized = LinkTemplates.NormalizeUrl(url);
+        if (normalized.Length == 0)
+            _usefulUrls.Remove(key);
+        else
+            _usefulUrls[key] = normalized;
     }
 
     private void OnCollectTipsClick(object sender, RoutedEventArgs e)

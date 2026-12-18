@@ -151,6 +151,23 @@ public sealed class AppConfig
         UpdateConfigValues(new Dictionary<string, object?> { [nameof(SettingsData.StrategeGameUrls)] = map });
     }
 
+    /// <summary>Pins one Useful source for one game. The key is <c>appid|source</c>.</summary>
+    public void SetUsefulGameUrl(string appId, string source, string url)
+    {
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var pair in UsefulGameUrls)
+            map[pair.Key] = pair.Value;
+
+        var key = global::AchievementOverlay.LinkTemplates.OverrideKey(appId, source);
+        var normalized = global::AchievementOverlay.LinkTemplates.NormalizeUrl(url);
+        if (normalized.Length == 0)
+            map.Remove(key);
+        else
+            map[key] = normalized;
+
+        UpdateConfigValues(new Dictionary<string, object?> { [nameof(SettingsData.UsefulGameUrls)] = map });
+    }
+
     internal void UpdateConfigValues(IReadOnlyDictionary<string, object?> values, string settingsPath)
     {
         lock (_lock)

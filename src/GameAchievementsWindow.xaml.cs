@@ -22,6 +22,8 @@ public partial class GameAchievementsWindow : Window
     private readonly string? _screenshotRoot;
     private readonly IEnumerable<string>? _linkTemplates;
     private readonly IReadOnlyDictionary<string, string>? _linkOverrides;
+    private readonly Dictionary<string, string> _usefulUrls;
+    private readonly Action<string, string, string>? _writeUsefulUrl;
 
     public GameAchievementsWindow(
         GameAchievementList? game,
@@ -31,13 +33,16 @@ public partial class GameAchievementsWindow : Window
         Action<string, string>? writeStrategeUrl = null,
         string? screenshotRoot = null,
         IEnumerable<string>? linkTemplates = null,
-        IReadOnlyDictionary<string, string>? linkOverrides = null)
+        IReadOnlyDictionary<string, string>? linkOverrides = null,
+        Action<string, string, string>? writeUsefulUrl = null)
     {
         _readStrategeUrl = readStrategeUrl;
         _writeStrategeUrl = writeStrategeUrl;
         _screenshotRoot = screenshotRoot;
         _linkTemplates = linkTemplates;
         _linkOverrides = linkOverrides;
+        _usefulUrls = new Dictionary<string, string>(linkOverrides ?? new Dictionary<string, string>(), StringComparer.Ordinal);
+        _writeUsefulUrl = writeUsefulUrl;
         InitializeComponent();
         DialogChrome.ApplyThemeBrushes(Resources);
         DialogChrome.ClampToScreen(this);
@@ -53,6 +58,7 @@ public partial class GameAchievementsWindow : Window
             TitleText.Text = "Текущая игра";
             SummaryText.Visibility = Visibility.Collapsed;
             EmptyText.Text = "Нет данных о достижениях. Запустите игру или откройте «Все игры» из меню в трее.";
+            ShowUsefulLinks(null);
         }
         else
         {
@@ -62,6 +68,7 @@ public partial class GameAchievementsWindow : Window
             SummaryText.Text = game.Summary;
             GuidesButton.Visibility = Visibility.Visible;
             ShowStrategeUrl(game.AppId);
+            ShowUsefulLinks(game.AppId);
             BindRows(game);
         }
 
@@ -154,6 +161,30 @@ public partial class GameAchievementsWindow : Window
             return;
 
         _writeStrategeUrl(_game.AppId, StrategeUrlBox.Text.Trim());
+    }
+
+    private void ShowUsefulLinks(string? appId)
+    {
+        if (UsefulLinksExpander == null || UsefulLinksPanel == null)
+            return;
+        if (appId == null)
+        {
+            UsefulLinksExpander.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        UsefulLinkEditor.Fill(UsefulLinksExpander, UsefulLinksPanel, appId, _usefulUrls, _writeUsefulUrl == null ? null : SaveUseful);
+    }
+
+    private void SaveUseful(string appId, string source, string url)
+    {
+        _writeUsefulUrl?.Invoke(appId, source, url);
+        var key = LinkTemplates.OverrideKey(appId, source);
+        var normalized = LinkTemplates.NormalizeUrl(url);
+        if (normalized.Length == 0)
+            _usefulUrls.Remove(key);
+        else
+            _usefulUrls[key] = normalized;
     }
 
     private void OnCollectTipsClick(object sender, RoutedEventArgs e)

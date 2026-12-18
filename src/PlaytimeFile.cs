@@ -20,6 +20,9 @@ public static class PlaytimeFile
         return $"{(int)time.TotalHours}:{time.Minutes:00}:{time.Seconds:00}";
     }
 
+    /// <summary><c>Время в игре: 7:56:07</c> or <c>Playtime: 7:56:07</c>, following the UI language.</summary>
+    public static string HeaderLabel(ulong seconds) => UiText.T("Playtime:") + " " + Format(seconds);
+
     /// <summary>The largest value among the saves folders. A newer file wins a tie.</summary>
     public static ulong? Read(IEnumerable<string>? roots, string appId)
     {

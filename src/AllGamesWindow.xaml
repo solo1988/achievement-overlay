@@ -102,13 +102,18 @@
                                Visibility="Collapsed"
                                ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
                 </Grid>
-                <DockPanel x:Name="StrategeUrlRow" Grid.Row="1" Margin="0,0,0,8" Visibility="Collapsed">
-                    <Button DockPanel.Dock="Right" Content="Сохранить" Padding="10,4" Margin="8,0,0,0" Click="OnSaveStrategeUrl" />
-                    <StackPanel>
-                        <TextBlock Text="Список на stratege.ru" FontSize="12" Opacity="0.75" Margin="0,0,0,4" />
-                        <TextBox x:Name="StrategeUrlBox" Height="28" VerticalContentAlignment="Center" />
-                    </StackPanel>
-                </DockPanel>
+                <StackPanel Grid.Row="1" Margin="0,0,0,8">
+                    <DockPanel x:Name="StrategeUrlRow" Visibility="Collapsed">
+                        <Button DockPanel.Dock="Right" Content="Сохранить" Padding="10,4" Margin="8,0,0,0" Click="OnSaveStrategeUrl" />
+                        <StackPanel>
+                            <TextBlock Text="Список на stratege.ru" FontSize="12" Opacity="0.75" Margin="0,0,0,4" />
+                            <TextBox x:Name="StrategeUrlBox" Height="28" VerticalContentAlignment="Center" />
+                        </StackPanel>
+                    </DockPanel>
+                    <Expander x:Name="UsefulLinksExpander" Margin="0,8,0,0" IsExpanded="False" Visibility="Collapsed">
+                        <StackPanel x:Name="UsefulLinksPanel" Margin="0,8,0,0" />
+                    </Expander>
+                </StackPanel>
                 <Grid Grid.Row="2">
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Cursor="Arrow">
                         <ItemsControl x:Name="Rows" ItemTemplate="{StaticResource AchievementRowTemplate}" />
