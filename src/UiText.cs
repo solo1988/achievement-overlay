@@ -328,11 +328,17 @@ public static class UiText
             if (!seen.Add(node))
                 return;
             Translate(node);
+            // Copy first. Changing a Run's text can rebuild the inline collection, and enumerating
+            // that live collection then throws "Collection was modified".
+            var logicalChildren = new List<DependencyObject>();
             foreach (var child in LogicalTreeHelper.GetChildren(node))
             {
                 if (child is DependencyObject logical)
-                    Walk(logical);
+                    logicalChildren.Add(logical);
             }
+
+            foreach (var logical in logicalChildren)
+                Walk(logical);
 
             // A TextBlock's logical children are Runs, Hyperlinks and Spans. Those are content
             // elements, not visuals, and GetChildrenCount throws on them.
@@ -362,10 +368,8 @@ public static class UiText
 
         if (node is Window window)
             Assign(window, Window.TitleProperty, window.Title);
-        // Setting Text replaces every inline. A Hyperlink would be lost, so a block that is more
-        // than plain Runs keeps its structure and the Runs below are translated instead.
-        if (node is TextBlock block && block.Inlines.All(inline => inline is Run))
-            Assign(block, TextBlock.TextProperty, block.Text);
+        // TextBlock.Text is the joined text of its Runs. Writing it clears the inlines, which drops
+        // a Hyperlink and invalidates the walk, so the Runs are translated and the property is not.
         if (node is HeaderedContentControl header && header.Header is string headerText)
             Assign(header, HeaderedContentControl.HeaderProperty, headerText);
         if (node is ContentControl content && content.Content is string contentText)
