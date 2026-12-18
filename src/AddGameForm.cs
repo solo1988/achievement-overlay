@@ -43,15 +43,15 @@ public sealed class AddGameForm : Form, IConfigProgress
     private readonly TextBox _apiKeyBox = new() { BorderStyle = BorderStyle.FixedSingle, UseSystemPasswordChar = true };
     private readonly TextBox _firecrawlBox = new() { BorderStyle = BorderStyle.FixedSingle };
     private readonly TextBox _gbePathBox = new() { BorderStyle = BorderStyle.FixedSingle };
-    private readonly CheckBox _backupCheck = new() { Text = "Back up the original Steam library (recommended)", Checked = true, AutoSize = true, Margin = new Padding(0, 14, 0, 6) };
-    private readonly CheckBox _downloadGbeCheck = new() { Text = "Download the latest GBE release", Checked = true, AutoSize = true, Margin = new Padding(0, 4, 0, 2) };
+    private readonly CheckBox _backupCheck = new() { Text = UiText.T("Back up the original Steam library (recommended)"), Checked = true, AutoSize = true, Margin = new Padding(0, 14, 0, 6) };
+    private readonly CheckBox _downloadGbeCheck = new() { Text = UiText.T("Download the latest GBE release"), Checked = true, AutoSize = true, Margin = new Padding(0, 4, 0, 2) };
     private readonly Label _advancedToggle = new() { AutoSize = true, Cursor = Cursors.Hand, Font = new Font(SystemFonts.DefaultFont, FontStyle.Bold), Margin = new Padding(0, 10, 0, 2) };
     private readonly List<Control> _advancedControls = new();
     private bool _advancedExpanded;
     private readonly Label _folderStatus = new() { AutoSize = true, ForeColor = Color.Firebrick, MaximumSize = new Size(HelpWidth, 0), Margin = new Padding(0, 6, 0, 0) };
     private readonly Label _appIdNote = new() { AutoSize = true, MaximumSize = new Size(HelpWidth, 0), ForeColor = Color.DarkGoldenrod, Margin = new Padding(0, 0, 0, 6) };
-    private readonly Label _summaryGameKey = new() { Text = "Game folder:", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, 12, 2) };
-    private readonly Label _summaryAppIdKey = new() { Text = "Steam AppID:", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, 12, 0) };
+    private readonly Label _summaryGameKey = new() { Text = UiText.T("Game folder:"), AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, 12, 2) };
+    private readonly Label _summaryAppIdKey = new() { Text = UiText.T("Steam AppID:"), AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, 12, 0) };
     private readonly Label _summaryGameValue = new() { AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, 0, 2) };
     private readonly Label _summaryAppIdValue = new() { AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0) };
     private Label _hiddenInfo = null!;
@@ -79,9 +79,9 @@ public sealed class AddGameForm : Form, IConfigProgress
     };
 
     // Navigation
-    private readonly Button _backButton = new() { Text = "Back", AutoSize = true };
-    private readonly Button _nextButton = new() { Text = "Next", AutoSize = true };
-    private readonly Button _closeButton = new() { Text = "Cancel", AutoSize = true };
+    private readonly Button _backButton = new() { Text = UiText.T("Back"), AutoSize = true };
+    private readonly Button _nextButton = new() { Text = UiText.T("Next"), AutoSize = true };
+    private readonly Button _closeButton = new() { Text = UiText.T("Cancel"), AutoSize = true };
 
     private readonly List<Page> _steps = new();
     private int _stepIndex;
@@ -109,7 +109,7 @@ public sealed class AddGameForm : Form, IConfigProgress
         _config = config;
         _onGameConfigured = onGameConfigured;
 
-        Text = "Add game";
+        Text = UiText.T("Add game");
         Icon = AppUtilities.LoadOrCreateIcon(false);
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -147,7 +147,7 @@ public sealed class AddGameForm : Form, IConfigProgress
         _advancedExpanded = expanded;
         foreach (var c in _advancedControls)
             c.Visible = expanded;
-        _advancedToggle.Text = (expanded ? "▾" : "▸") + " Advanced options";
+        _advancedToggle.Text = (expanded ? "▾" : "▸") + " " + UiText.T("Advanced options");
         if (expanded)
             UpdateGbeDownloadState();
         FitToActivePage();
@@ -288,7 +288,7 @@ public sealed class AddGameForm : Form, IConfigProgress
 
                 g.Controls.Add(_advancedToggle);
 
-                var gbeLabel = new Label { Text = "GBE release folder", AutoSize = true, Font = new Font(Font, FontStyle.Bold), Margin = new Padding(0, 14, 0, 6) };
+                var gbeLabel = new Label { Text = UiText.T("GBE release folder"), AutoSize = true, Font = new Font(Font, FontStyle.Bold), Margin = new Padding(0, 14, 0, 6) };
                 var gbeRow = DialogControls.MakeInputRow(_gbePathBox, MakeBrowseButton(_gbePathBox));
                 gbeRow.Margin = new Padding(TextInset, 6, TextInset, 12); // align the box edge with the text; extra space above/below
                 var gbeHelp = MakeHelp(
@@ -317,7 +317,7 @@ public sealed class AddGameForm : Form, IConfigProgress
                 _stepsHost.Controls.Add(_stepsTable);
                 g.Controls.Add(_stepsHost);
 
-                g.Controls.Add(new Label { Text = "Details", AutoSize = true, ForeColor = SystemColors.GrayText, Margin = new Padding(0, 6, 0, 2) });
+                g.Controls.Add(new Label { Text = UiText.T("Details"), AutoSize = true, ForeColor = SystemColors.GrayText, Margin = new Padding(0, 6, 0, 2) });
                 _logBox.Margin = new Padding(0, 0, 0, 0);
                 g.Controls.Add(_logBox);
             });
@@ -353,7 +353,7 @@ public sealed class AddGameForm : Form, IConfigProgress
     /// <summary>A bold page header label.</summary>
     private Label MakeHeader(string text) => new()
     {
-        Text = text,
+        Text = UiText.T(text),
         AutoSize = true,
         Font = new Font(Font.FontFamily, Font.Size + 2f, FontStyle.Bold),
         Margin = new Padding(0, 0, 0, 14)
@@ -375,7 +375,7 @@ public sealed class AddGameForm : Form, IConfigProgress
 
     private Button MakeBrowseButton(TextBox target)
     {
-        var button = DialogControls.MakeBrowseButton(_toolTip, "Browse for folder", () => PickFolder(target));
+        var button = DialogControls.MakeBrowseButton(_toolTip, UiText.T("Browse for folder"), () => PickFolder(target));
         _browseButtons.Add(button);
         return button;
     }
@@ -385,7 +385,7 @@ public sealed class AddGameForm : Form, IConfigProgress
     {
         var label = new Label
         {
-            Text = text,
+            Text = UiText.T(text),
             AutoSize = true,
             MaximumSize = new Size(HelpWidth, 0),
             ForeColor = SystemColors.GrayText,
@@ -399,15 +399,16 @@ public sealed class AddGameForm : Form, IConfigProgress
     /// rendered as a clickable link to <paramref name="url"/>.</summary>
     private LinkLabel MakeInlineLinkHelp(string text, string linkText, string url)
     {
+        var translated = UiText.T(text);
         var label = new LinkLabel
         {
-            Text = text,
+            Text = translated,
             AutoSize = true,
             MaximumSize = new Size(HelpWidth, 0),
             ForeColor = SystemColors.GrayText,
             Margin = new Padding(0, 0, 0, 4)
         };
-        var idx = text.IndexOf(linkText, StringComparison.Ordinal);
+        var idx = translated.IndexOf(linkText, StringComparison.Ordinal);
         if (idx >= 0)
             label.LinkArea = new LinkArea(idx, linkText.Length);
         label.LinkClicked += (_, _) => OpenUrl(url);
@@ -417,7 +418,7 @@ public sealed class AddGameForm : Form, IConfigProgress
 
     private LinkLabel MakeLink(string text, string url)
     {
-        var link = new LinkLabel { Text = text, AutoSize = true, Margin = new Padding(0, 0, 0, 4) };
+        var link = new LinkLabel { Text = UiText.T(text), AutoSize = true, Margin = new Padding(0, 0, 0, 4) };
         link.LinkClicked += (_, _) => OpenUrl(url);
         return link;
     }
@@ -430,8 +431,8 @@ public sealed class AddGameForm : Form, IConfigProgress
         ShowPage(page);
         _backButton.Visible = _stepIndex > 0;
         _nextButton.Visible = true;
-        _nextButton.Text = page == Page.Ready ? "Add game" : "Next";
-        _closeButton.Text = "Cancel";
+        _nextButton.Text = page == Page.Ready ? UiText.T("Add game") : UiText.T("Next");
+        _closeButton.Text = UiText.T("Cancel");
         OnEnterPage(page);
         FitToActivePage();
     }
@@ -506,7 +507,7 @@ public sealed class AddGameForm : Form, IConfigProgress
                 _appIdBox.Text = _appId;
                 _appIdNote.Visible = _appIdGuessed;
                 if (_appIdGuessed)
-                    _appIdNote.Text = $"Guessed {_appId} from a Steam store search — please verify it's the right game.";
+                    _appIdNote.Text = UiText.T("Guessed {appid} from a Steam store search — please verify it's the right game.").Replace("{appid}", _appId);
                 _appIdBox.Focus();
                 break;
             case Page.ApiKey:
@@ -515,9 +516,9 @@ public sealed class AddGameForm : Form, IConfigProgress
                 _apiKeyBox.Focus();
                 break;
             case Page.Firecrawl:
-                _hiddenInfo.Text =
-                    $"Out of {_schema?.Count ?? 0} achievements in this game, {_hiddenCount} are hidden — Steam leaves their "
-                    + "descriptions blank.";
+                _hiddenInfo.Text = UiText.T("Out of {total} achievements in this game, {hidden} are hidden — Steam leaves their descriptions blank.")
+                    .Replace("{total}", (_schema?.Count ?? 0).ToString())
+                    .Replace("{hidden}", _hiddenCount.ToString());
                 if (string.IsNullOrEmpty(_firecrawlBox.Text))
                     _firecrawlBox.Text = _config.FirecrawlApiKey ?? "";
                 _firecrawlBox.Focus();
@@ -541,7 +542,7 @@ public sealed class AddGameForm : Form, IConfigProgress
             case Page.AppId:
                 if (string.IsNullOrWhiteSpace(_appIdBox.Text))
                 {
-                    MessageBox.Show(this, "Enter the game's Steam AppID.", "Add game", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    MessageBox.Show(this, UiText.T("Enter the game's Steam AppID."), UiText.T("Add game"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
                 }
                 var newAppId = _appIdBox.Text.Trim();
@@ -556,8 +557,8 @@ public sealed class AddGameForm : Form, IConfigProgress
             case Page.ApiKey:
                 if (string.IsNullOrWhiteSpace(_apiKeyBox.Text))
                 {
-                    MessageBox.Show(this, "A Steam Web API key is required.\nGet one at https://steamcommunity.com/dev/apikey",
-                        "Add game", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    MessageBox.Show(this, UiText.T("A Steam Web API key is required.\nGet one at https://steamcommunity.com/dev/apikey"),
+                        UiText.T("Add game"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
                 }
                 if (_apiKeyBox.Text.Trim() != (_config.SteamWebApiKey ?? ""))
@@ -620,9 +621,10 @@ public sealed class AddGameForm : Form, IConfigProgress
             catch (HttpRequestException ex)
             {
                 var proceed = MessageBox.Show(this,
-                    $"Couldn't fetch achievements for AppID {_appId}:\r\n{ex.Message}\r\n\r\n"
-                    + "This usually means a wrong AppID or Steam Web API key. Continue anyway?",
-                    "Add game", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+                    UiText.T("Couldn't fetch achievements for AppID {appid}:\r\n{message}\r\n\r\nThis usually means a wrong AppID or Steam Web API key. Continue anyway?")
+                        .Replace("{appid}", _appId)
+                        .Replace("{message}", ex.Message),
+                    UiText.T("Add game"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
                 if (proceed != DialogResult.Yes)
                 {
                     SetNav(true);
@@ -654,14 +656,14 @@ public sealed class AddGameForm : Form, IConfigProgress
         if (string.IsNullOrWhiteSpace(gameDir) || !Directory.Exists(gameDir))
         {
             _folderStatus.ForeColor = Color.Firebrick;
-            _folderStatus.Text = "Choose a valid game folder.";
+            _folderStatus.Text = UiText.T("Choose a valid game folder.");
             FitToActivePage();
             return;
         }
 
         SetNav(false);
         _folderStatus.ForeColor = SystemColors.GrayText;
-        _folderStatus.Text = "Detecting…";
+        _folderStatus.Text = UiText.T("Detecting…");
         try
         {
             var dlls = await Task.Run(() => DllLocator.FindAll(gameDir));
@@ -669,7 +671,7 @@ public sealed class AddGameForm : Form, IConfigProgress
             if (primary == null)
             {
                 _folderStatus.ForeColor = Color.Firebrick;
-                _folderStatus.Text = "No steam_api64.dll / steam_api.dll found under this folder. Pick the game's install folder. This wizard configures Steam games only — other emulators are tracked automatically once they write to the GSE Saves folder.";
+                _folderStatus.Text = UiText.T("No steam_api64.dll / steam_api.dll found under this folder. Pick the game's install folder. This wizard configures Steam games only — other emulators are tracked automatically once they write to the GSE Saves folder.");
                 FitToActivePage();
                 return;
             }
@@ -683,8 +685,8 @@ public sealed class AddGameForm : Form, IConfigProgress
             if (Directory.Exists(existing))
             {
                 var answer = MessageBox.Show(this,
-                    $"A Steam emulator configuration already exists here:\r\n\r\n{existing}\r\n\r\nOverwrite it?",
-                    "Configuration already exists", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                    UiText.T("A Steam emulator configuration already exists here:\r\n\r\n") + existing + "\r\n\r\n" + UiText.T("Overwrite it?"),
+                    UiText.T("Configuration already exists"), MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (answer != DialogResult.Yes)
                 {
                     _folderStatus.Text = "";
@@ -697,7 +699,7 @@ public sealed class AddGameForm : Form, IConfigProgress
             string? guessed = null;
             if (localAppId == null)
             {
-                _folderStatus.Text = "Searching the Steam store…";
+                _folderStatus.Text = UiText.T("Searching the Steam store…");
                 var name = Path.GetFileName(gameDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
                 guessed = await AppIdResolver.FromStoreSearchAsync(name, _http);
             }
@@ -786,7 +788,7 @@ public sealed class AddGameForm : Form, IConfigProgress
         }
         catch (OperationCanceledException)
         {
-            Report(ConfigLogLevel.Warning, "Cancelled.");
+            Report(ConfigLogLevel.Warning, UiText.T("Cancelled."));
             FinishRun();
             return;
         }
@@ -805,18 +807,18 @@ public sealed class AddGameForm : Form, IConfigProgress
             }
             catch (Exception ex)
             {
-                Report(ConfigLogLevel.Error, $"Game configured, but updating the overlay failed: {ex.Message}");
+                Report(ConfigLogLevel.Error, UiText.T("Game configured, but updating the overlay failed:") + " " + ex.Message);
             }
         }
 
         Report(ConfigLogLevel.Info, "");
         Report(ConfigLogLevel.Info, status switch
         {
-            ConfigStatus.Success => "✓ Game added. The overlay is now tracking it.",
-            ConfigStatus.PartialSuccess => "✓ Game added with warnings (see above). The overlay is now tracking it.",
-            ConfigStatus.UserError => "✗ Could not add the game — go back and fix the issue above.",
-            ConfigStatus.DefenderBlocked => "✗ Windows Defender blocked GBE — see the options above.",
-            _ => "✗ Failed — see the error above."
+            ConfigStatus.Success => UiText.T("✓ Game added. The overlay is now tracking it."),
+            ConfigStatus.PartialSuccess => UiText.T("✓ Game added with warnings (see above). The overlay is now tracking it."),
+            ConfigStatus.UserError => UiText.T("✗ Could not add the game — go back and fix the issue above."),
+            ConfigStatus.DefenderBlocked => UiText.T("✗ Windows Defender blocked GBE — see the options above."),
+            _ => UiText.T("✗ Failed — see the error above.")
         });
 
         var success = status is ConfigStatus.Success or ConfigStatus.PartialSuccess;
@@ -831,10 +833,10 @@ public sealed class AddGameForm : Form, IConfigProgress
     {
         var paths = new[] { request.GbeFolder, _gameDir };
         var answer = MessageBox.Show(this,
-            "Add Windows Defender exclusions for these folders so GBE isn't blocked?\r\n\r\n"
+            UiText.T("Add Windows Defender exclusions for these folders so GBE isn't blocked?\r\n\r\n")
             + string.Join("\r\n", paths) + "\r\n\r\n"
-            + "Windows will ask for administrator approval, then adding the game continues automatically.",
-            "Add Defender exclusions?", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+            + UiText.T("Windows will ask for administrator approval, then adding the game continues automatically."),
+            UiText.T("Add Defender exclusions?"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
         if (answer != DialogResult.Yes)
             return;
 
@@ -845,15 +847,14 @@ public sealed class AddGameForm : Form, IConfigProgress
         switch (result)
         {
             case ExclusionResult.Added:
-                Report(ConfigLogLevel.Info, "Defender exclusions added — continuing…");
+                Report(ConfigLogLevel.Info, UiText.T("Defender exclusions added — continuing…"));
                 await StartRunAsync(); // retry automatically (overwrite decision was made up front)
                 break;
             case ExclusionResult.Cancelled:
-                Report(ConfigLogLevel.Warning, "Defender exclusion cancelled — administrator approval was declined.");
+                Report(ConfigLogLevel.Warning, UiText.T("Defender exclusion cancelled — administrator approval was declined."));
                 break;
             default:
-                Report(ConfigLogLevel.Error, "Could not add Defender exclusions automatically. Add them manually in "
-                    + "Windows Security, or point the Advanced 'GBE release folder' at a pre-extracted GBE release.");
+                Report(ConfigLogLevel.Error, UiText.T("Could not add Defender exclusions automatically. Add them manually in Windows Security, or point the Advanced 'GBE release folder' at a pre-extracted GBE release."));
                 break;
         }
     }
@@ -863,7 +864,7 @@ public sealed class AddGameForm : Form, IConfigProgress
         _running = false;
         UseWaitCursor = false;
         FinishStep(success); // resolve the last checklist step (✓ / ✗) and stop the spinner
-        _closeButton.Text = "Close";
+        _closeButton.Text = UiText.T("Close");
         // After a failure, re-show the "Add game" button so the user can retry in place; after success, only Close.
         _nextButton.Visible = !success;
     }

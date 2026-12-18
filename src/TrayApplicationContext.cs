@@ -71,13 +71,13 @@ public sealed class TrayApplicationContext : ApplicationContext
         catch (Exception ex) when (ex is JsonException or IOException or InvalidOperationException)
         {
             Logger.Error($"Config error: '{AppConfig.ConfigFilePath}': {ex.Message}");
-            var heading = ex is FileNotFoundException ? "Config file not found" : "Config file is invalid";
+            var heading = ex is FileNotFoundException ? UiText.T("Config file not found") : UiText.T("Config file is invalid");
             var detail = ex switch
             {
-                FileNotFoundException => "Expected config.json next to the executable.",
+                FileNotFoundException => UiText.T("Expected config.json next to the executable."),
                 JsonException je => je.Message.Split('.')[0] + ".",
                 InvalidOperationException ioe => ioe.Message.Replace("Invalid config: ", ""),
-                _ => "Check log file for more details."
+                _ => UiText.T("Check log file for more details.")
             };
             ShowConfigError(heading, detail);
             return;
@@ -103,7 +103,7 @@ public sealed class TrayApplicationContext : ApplicationContext
         var validSavesPaths = WatchableGseSavesPaths();
         if (validSavesPaths.Length == 0)
         {
-            ShowConfigError("Config file is invalid", "No valid 'gseSavesPaths' directories found.");
+            ShowConfigError(UiText.T("Config file is invalid"), UiText.T("No valid 'gseSavesPaths' directories found."));
             return;
         }
 
@@ -142,6 +142,7 @@ public sealed class TrayApplicationContext : ApplicationContext
         _activeIcon = AppUtilities.LoadOrCreateIcon(false);
         _pausedIcon = AppUtilities.LoadOrCreateIcon(true);
 
+        UiText.SetLanguage(_config.UiLanguage);
         _pauseItem = new ToolStripMenuItem("Pause notifications")
         {
             CheckOnClick = true,
@@ -154,13 +155,13 @@ public sealed class TrayApplicationContext : ApplicationContext
             Logger.Info($"Notifications paused: {_pauseItem.Checked}");
         };
 
-        _recentItem = new ToolStripMenuItem("Show recent achievements");
+        _recentItem = new ToolStripMenuItem(UiText.T("Show recent achievements"));
         _recentItem.Click += (_, _) => _recentDisplay.Toggle();
 
-        _gameItem = new ToolStripMenuItem("Current game achievements");
+        _gameItem = new ToolStripMenuItem(UiText.T("Current game achievements"));
         _gameItem.Click += (_, _) => ToggleGameAchievements();
 
-        _allGamesItem = new ToolStripMenuItem("All games");
+        _allGamesItem = new ToolStripMenuItem(UiText.T("All games"));
         _allGamesItem.Click += (_, _) => ToggleAllGames();
 
         _panel = new OverlayController(
@@ -169,16 +170,16 @@ public sealed class TrayApplicationContext : ApplicationContext
             () => RunningGame.MatchInstall(AppUtilities.GetForegroundProcessPath(), KnownInstalls()));
         RebuildHotkeys();
 
-        var addGameItem = new ToolStripMenuItem("Add game…");
+        var addGameItem = new ToolStripMenuItem(UiText.T("Add game…"));
         addGameItem.Click += (_, _) => OpenAddGameDialog();
 
-        var settingsItem = new ToolStripMenuItem("Settings…");
+        var settingsItem = new ToolStripMenuItem(UiText.T("Settings…"));
         settingsItem.Click += (_, _) => OpenSettingsDialog();
 
-        var reportItem = new ToolStripMenuItem("Report a problem…");
+        var reportItem = new ToolStripMenuItem(UiText.T("Report a problem…"));
         reportItem.Click += (_, _) => OpenDiagnosticReport();
 
-        var openConfigItem = new ToolStripMenuItem("Open config/logs location");
+        var openConfigItem = new ToolStripMenuItem(UiText.T("Open config/logs location"));
         openConfigItem.Click += (_, _) =>
         {
             if (File.Exists(AppConfig.ConfigFilePath))
@@ -187,7 +188,8 @@ public sealed class TrayApplicationContext : ApplicationContext
                 Process.Start("explorer.exe", AppContext.BaseDirectory);
         };
 
-        var exitItem = new ToolStripMenuItem("Exit");
+        var exitItem = new ToolStripMenuItem(UiText.T("Exit"));
+        _pauseItem.Text = UiText.T("Pause notifications");
         exitItem.Click += (_, _) => ExitApplication();
 
         _trayIcon = new NotifyIcon
@@ -549,10 +551,10 @@ public sealed class TrayApplicationContext : ApplicationContext
     /// </summary>
     private void WarnIfShortcutsUnavailable(IReadOnlyDictionary<string, object?> changed)
     {
-        WarnOne(changed, nameof(SettingsData.RecentAchievementsShortcut), _config.RecentAchievementsShortcut, _hotkey, "the recent achievements panel");
-        WarnOne(changed, nameof(SettingsData.GameAchievementsShortcut), _config.GameAchievementsShortcut, _gameHotkey, "the current-game list");
-        WarnOne(changed, nameof(SettingsData.AllGamesShortcut), _config.AllGamesShortcut, _allGamesHotkey, "the all-games window");
-        WarnOne(changed, nameof(SettingsData.PanelShortcut), _config.PanelShortcut, _panelHotkey, "the gamepad panel");
+        WarnOne(changed, nameof(SettingsData.RecentAchievementsShortcut), _config.RecentAchievementsShortcut, _hotkey, UiText.T("the recent achievements panel"));
+        WarnOne(changed, nameof(SettingsData.GameAchievementsShortcut), _config.GameAchievementsShortcut, _gameHotkey, UiText.T("the current-game list"));
+        WarnOne(changed, nameof(SettingsData.AllGamesShortcut), _config.AllGamesShortcut, _allGamesHotkey, UiText.T("the all-games window"));
+        WarnOne(changed, nameof(SettingsData.PanelShortcut), _config.PanelShortcut, _panelHotkey, UiText.T("the gamepad panel"));
     }
 
     private static void WarnOne(
@@ -561,9 +563,9 @@ public sealed class TrayApplicationContext : ApplicationContext
         if (!changed.ContainsKey(property) || string.IsNullOrWhiteSpace(shortcut) || hotkey == null || hotkey.IsRegistered)
             return;
 
+        var pattern = UiText.T("'{shortcut}' is already in use by another application, so it won't open {what}.\r\n\r\nPick a different combination in Settings, or use the tray menu.");
         MessageBox.Show(
-            $"'{shortcut}' is already in use by another application, so it won't open {what}.\r\n\r\n"
-            + "Pick a different combination in Settings, or use the tray menu.",
+            pattern.Replace("{shortcut}", shortcut).Replace("{what}", what),
             "Achievement Overlay", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
@@ -704,7 +706,9 @@ public sealed class TrayApplicationContext : ApplicationContext
                 _config.GameAchievementsShortcut,
                 _config.StrategeGameUrl,
                 _config.SetStrategeGameUrl,
-                _config.ScreenshotDirectory);
+                _config.ScreenshotDirectory,
+                _config.LinkTemplates,
+                _config.UsefulGameUrls);
             window.PlaceOver(AppUtilities.GetForegroundWindowRect());
             window.Closed += (_, _) =>
             {
@@ -768,7 +772,7 @@ public sealed class TrayApplicationContext : ApplicationContext
                 AchievementLibrary.Load(_gameCache.GetAll(), _config.GseSavesPaths, _config.Language, AchievementSchemaCache.Default),
                 _gameNames.Snapshot());
             Logger.Info($"All games: {games.Count} game(s)");
-            var window = new AllGamesWindow(games, _config.AllGamesShortcut, _config.StrategeGameUrl, _config.SetStrategeGameUrl, _config.ScreenshotDirectory);
+            var window = new AllGamesWindow(games, _config.AllGamesShortcut, _config.StrategeGameUrl, _config.SetStrategeGameUrl, _config.ScreenshotDirectory, _config.LinkTemplates, _config.UsefulGameUrls);
             window.Closed += (_, _) =>
             {
                 if (ReferenceEquals(_allGamesWindow, window))
@@ -826,7 +830,7 @@ public sealed class TrayApplicationContext : ApplicationContext
         catch (Exception ex)
         {
             Logger.Error($"Failed to set Start with Windows: {ex.Message}");
-            MessageBox.Show($"Could not change the Windows startup entry:\r\n\r\n{ex.Message}",
+            MessageBox.Show($"{UiText.T("Could not change the Windows startup entry:")}\r\n\r\n{ex.Message}",
                 "Achievement Overlay", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
@@ -880,7 +884,7 @@ public sealed class TrayApplicationContext : ApplicationContext
             Buttons = { TaskDialogButton.OK }
         };
         if (!string.IsNullOrEmpty(logContent))
-            page.Expander = new TaskDialogExpander { Text = logContent, CollapsedButtonText = "Details", ExpandedButtonText = "Details", Position = TaskDialogExpanderPosition.AfterFootnote };
+            page.Expander = new TaskDialogExpander { Text = logContent, CollapsedButtonText = UiText.T("Details"), ExpandedButtonText = UiText.T("Details"), Position = TaskDialogExpanderPosition.AfterFootnote };
         TaskDialog.ShowDialog(page);
         Environment.Exit(1);
     }

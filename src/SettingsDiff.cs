@@ -18,6 +18,15 @@ internal static class SettingsDiff
         AddIfChanged(changed, nameof(SettingsData.GamesPaths), current.GamesPaths ?? "", edited.GamesPaths ?? "");
         AddIfChanged(changed, nameof(SettingsData.GseSavesPaths), current.GseSavesPaths, edited.GseSavesPaths);
         AddIfChanged(changed, nameof(SettingsData.Language), current.Language, edited.Language);
+        AddIfChanged(changed, nameof(SettingsData.UiLanguage), current.UiLanguage ?? "ru", edited.UiLanguage ?? "ru");
+        AddIfChanged(changed, nameof(SettingsData.PanelBackdropOpacity), current.PanelBackdropOpacity, edited.PanelBackdropOpacity);
+        AddIfChanged(changed, nameof(SettingsData.PanelUiScale), current.PanelUiScale, edited.PanelUiScale);
+        AddIfChanged(changed, nameof(SettingsData.PanelDefaultFilter), current.PanelDefaultFilter ?? "", edited.PanelDefaultFilter ?? "");
+        AddIfChanged(changed, nameof(SettingsData.PanelLastFilter), current.PanelLastFilter ?? "", edited.PanelLastFilter ?? "");
+        if (!SameSequence(current.LinkTemplates, edited.LinkTemplates))
+            changed[nameof(SettingsData.LinkTemplates)] = edited.LinkTemplates ?? [];
+        if (!SameMap(current.UsefulGameUrls, edited.UsefulGameUrls))
+            changed[nameof(SettingsData.UsefulGameUrls)] = edited.UsefulGameUrls ?? new Dictionary<string, string>();
         AddIfChanged(changed, nameof(SettingsData.Font), current.Font, edited.Font);
         AddIfChanged(changed, nameof(SettingsData.Scale), current.Scale, edited.Scale);
         AddIfChanged(changed, nameof(SettingsData.NotificationPosition), current.NotificationPosition, edited.NotificationPosition);

@@ -8,7 +8,9 @@ public readonly record struct GamepadState(
     short StickX,
     short StickY,
     byte LeftTrigger,
-    byte RightTrigger);
+    byte RightTrigger,
+    short RightStickX = 0,
+    short RightStickY = 0);
 
 /// <summary>
 /// Polls controller 0. Disconnected waits are long, so an idle machine does not spin.
@@ -84,7 +86,9 @@ static class XInputDevices
             pad.ThumbLX,
             pad.ThumbLY,
             pad.LeftTrigger,
-            pad.RightTrigger);
+            pad.RightTrigger,
+            pad.ThumbRX,
+            pad.ThumbRY);
         return true;
     }
 

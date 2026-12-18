@@ -20,6 +20,8 @@ public partial class GameAchievementsWindow : Window
     private readonly Func<string, string>? _readStrategeUrl;
     private readonly Action<string, string>? _writeStrategeUrl;
     private readonly string? _screenshotRoot;
+    private readonly IEnumerable<string>? _linkTemplates;
+    private readonly IReadOnlyDictionary<string, string>? _linkOverrides;
 
     public GameAchievementsWindow(
         GameAchievementList? game,
@@ -27,11 +29,15 @@ public partial class GameAchievementsWindow : Window
         string shortcut,
         Func<string, string>? readStrategeUrl = null,
         Action<string, string>? writeStrategeUrl = null,
-        string? screenshotRoot = null)
+        string? screenshotRoot = null,
+        IEnumerable<string>? linkTemplates = null,
+        IReadOnlyDictionary<string, string>? linkOverrides = null)
     {
         _readStrategeUrl = readStrategeUrl;
         _writeStrategeUrl = writeStrategeUrl;
         _screenshotRoot = screenshotRoot;
+        _linkTemplates = linkTemplates;
+        _linkOverrides = linkOverrides;
         InitializeComponent();
         DialogChrome.ApplyThemeBrushes(Resources);
         DialogChrome.ClampToScreen(this);
@@ -85,7 +91,7 @@ public partial class GameAchievementsWindow : Window
     private void BindRows(GameAchievementList game)
     {
         var views = game.Achievements
-            .Select(row => AchievementRowView.From(row, game.GameName, game.AppId, _screenshotRoot))
+            .Select(row => AchievementRowView.From(row, game.GameName, game.AppId, _screenshotRoot, _linkTemplates, _linkOverrides))
             .ToList();
         Rows.ItemsSource = views;
         _tips.Show(StrategeTipService.Current, game.AppId, views, ApplyTipsHeader, Dispatcher);
@@ -161,7 +167,7 @@ public partial class GameAchievementsWindow : Window
     private void OnGuidesClick(object sender, RoutedEventArgs e)
     {
         if (_game != null)
-            AchievementLinks.Open(AchievementLinks.SteamGuides(_game.AppId));
+            AchievementLinks.Open(AchievementLinks.SteamGuides(_game.AppId, _linkTemplates, _linkOverrides));
     }
 
     private void OnCloseClick(object sender, RoutedEventArgs e) => RequestClose();

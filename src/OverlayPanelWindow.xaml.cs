@@ -45,12 +45,44 @@ public partial class OverlayPanelWindow : Window
     private int _libraryIndex;
     private bool _viewerOpen;
 
-    public OverlayPanelWindow(IReadOnlyList<GameAchievementList> games, GameAchievementList? foreground, string screenshotRoot, bool tipsEnabled)
+    private readonly string _usefulRoot;
+    private readonly IReadOnlyList<string> _savesRoots;
+    private readonly int _backdropPercent;
+    private readonly int _uiScalePercent;
+    private readonly PanelFilter _openingFilter;
+    private readonly IReadOnlyList<string> _linkTemplates;
+    private readonly IReadOnlyDictionary<string, string> _linkOverrides;
+    private readonly string? _firecrawlKey;
+
+    public OverlayPanelWindow(
+        IReadOnlyList<GameAchievementList> games,
+        GameAchievementList? foreground,
+        string screenshotRoot,
+        bool tipsEnabled,
+        int backdropPercent = 76,
+        int uiScalePercent = 100,
+        PanelFilter filter = PanelFilter.NotObtained,
+        string? usefulRoot = null,
+        IEnumerable<string>? savesRoots = null,
+        IEnumerable<string>? linkTemplates = null,
+        IReadOnlyDictionary<string, string>? linkOverrides = null,
+        string? firecrawlKey = null)
     {
         _games = AchievementCatalog.SortGames(games);
         _screenshotRoot = screenshotRoot;
         _tipsEnabled = tipsEnabled;
+        _backdropPercent = Math.Clamp(backdropPercent, 40, 95);
+        _uiScalePercent = Math.Clamp(uiScalePercent, 85, 130);
+        _openingFilter = filter;
+        _usefulRoot = string.IsNullOrWhiteSpace(usefulRoot) ? Path.Combine(AppContext.BaseDirectory, "useful") : usefulRoot;
+        _savesRoots = savesRoots?.ToList() ?? new List<string>();
+        _linkTemplates = linkTemplates?.ToList() ?? LinkTemplates.DefaultLines().ToList();
+        _linkOverrides = linkOverrides ?? new Dictionary<string, string>();
+        _firecrawlKey = firecrawlKey;
         InitializeComponent();
+        Panel.LayoutTransform = new ScaleTransform(_uiScalePercent / 100.0, _uiScalePercent / 100.0);
+        var alpha = (byte)Math.Round(_backdropPercent / 100.0 * 255);
+        Scrim.Background = new SolidColorBrush(Color.FromArgb(alpha, 0x08, 0x0A, 0x10));
         if (foreground == null)
         {
             _nav = new PanelNav(true, PanelTab.Achievements, 0, 0);
@@ -59,7 +91,7 @@ public partial class OverlayPanelWindow : Window
         else
         {
             _game = foreground;
-            _nav = new PanelNav(false, PanelTab.Achievements, 0, 0);
+            _nav = new PanelNav(false, PanelTab.Achievements, 0, 0, filter);
         }
 
         Loaded += (_, _) => PlayEntrance();
@@ -68,6 +100,8 @@ public partial class OverlayPanelWindow : Window
     }
 
     public bool Library => _nav.Library;
+
+    public PanelFilter CurrentFilter => _nav.Filter;
 
     public event Action? Dismissed;
 
@@ -193,6 +227,10 @@ public partial class OverlayPanelWindow : Window
             System.Windows.Input.Key.Escape => PanelCommand.Back,
             System.Windows.Input.Key.Q => PanelCommand.PreviousTab,
             System.Windows.Input.Key.E => PanelCommand.NextTab,
+            System.Windows.Input.Key.D1 => PanelCommand.PreviousSection,
+            System.Windows.Input.Key.D2 => PanelCommand.NextSection,
+            System.Windows.Input.Key.OemOpenBrackets => PanelCommand.PreviousSection,
+            System.Windows.Input.Key.OemCloseBrackets => PanelCommand.NextSection,
             System.Windows.Input.Key.Y => PanelCommand.NextLink,
             System.Windows.Input.Key.Tab when e.KeyboardDevice.Modifiers.HasFlag(System.Windows.Input.ModifierKeys.Shift) => PanelCommand.PreviousLink,
             System.Windows.Input.Key.Tab => PanelCommand.NextLink,
@@ -217,7 +255,7 @@ public partial class OverlayPanelWindow : Window
                 _libraryIndex = _nav.Index;
                 _game = card.Game;
                 _fromLibrary = true;
-                _nav = new PanelNav(false, PanelTab.Achievements, 0, 0);
+                _nav = new PanelNav(false, PanelTab.Achievements, 0, 0, _openingFilter);
                 break;
             case "youtube" when card.Payload != null:
                 AchievementLinks.Open(card.Payload);
@@ -404,7 +442,7 @@ public partial class OverlayPanelWindow : Window
         {
             var percent = game.TotalCount == 0 ? 0 : (int)Math.Round(100.0 * game.EarnedCount / game.TotalCount);
             TitleText.Text = game.GameName;
-            SubtitleText.Text = "";
+            SubtitleText.Text = HeaderMeta(game);
             PercentText.Text = $"{percent}%";
             ProgressText.Text = game.Summary;
             Progress.Value = game.TotalCount == 0 ? 0 : (double)game.EarnedCount / game.TotalCount;
@@ -415,13 +453,24 @@ public partial class OverlayPanelWindow : Window
             PaintPanes();
         }
 
+        TopTabs.Children.Clear();
         Tabs.Children.Clear();
         if (game != null)
         {
-            foreach (var filter in PanelNavigator.FilterOrder)
+            TopTabs.Children.Add(Pill(UiText.T("Ачивки"), _nav.Section == PanelSection.Achievements));
+            TopTabs.Children.Add(Pill(UiText.T("Полезное"), _nav.Section == PanelSection.Useful));
+            if (_nav.Section == PanelSection.Useful)
             {
-                var count = PanelNavigator.Rows(game, filter).Count;
-                Tabs.Children.Add(Pill($"{PanelNavigator.FilterTitle(filter)}  {count}", filter == _nav.Filter));
+                Tabs.Children.Add(Pill(UiText.T("Карты"), _nav.Useful == UsefulTab.Maps));
+                Tabs.Children.Add(Pill(UiText.T("Путеводители"), _nav.Useful == UsefulTab.Guides));
+            }
+            else
+            {
+                foreach (var filter in PanelNavigator.FilterOrder)
+                {
+                    var count = PanelNavigator.Rows(game, filter).Count;
+                    Tabs.Children.Add(Pill($"{PanelNavigator.FilterTitle(filter)}  {count}", filter == _nav.Filter));
+                }
             }
         }
 
@@ -486,6 +535,11 @@ public partial class OverlayPanelWindow : Window
         _linkHosts.Clear();
         if (_nav.Library || game == null)
             return;
+        if (_nav.Section == PanelSection.Useful)
+        {
+            RenderUseful(game);
+            return;
+        }
 
         if (_cards.Count == 0 || _cards[Math.Clamp(_nav.Index, 0, _cards.Count - 1)].Achievement == null)
         {
@@ -790,10 +844,115 @@ public partial class OverlayPanelWindow : Window
             hint.Visibility = focused ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    private string HeaderMeta(GameAchievementList game)
+    {
+        var parts = new List<string>();
+        var seconds = PlaytimeFile.Read(_savesRoots, game.AppId);
+        if (seconds != null)
+            parts.Add(PlaytimeFile.Format(seconds.Value));
+        var hltb = UsefulStore.Load(_usefulRoot, game.AppId).Hltb;
+        if (hltb != null)
+            parts.Add(hltb.Compact());
+        return string.Join("   ", parts);
+    }
+
+    private List<OverlayCard> UsefulList()
+    {
+        if (_nav.Useful == UsefulTab.Maps)
+        {
+            return new List<OverlayCard>
+            {
+                new() { Title = "MapGenie", Kind = "source", Payload = LinkTemplates.MapGenie },
+                new() { Title = "MapMaster", Kind = "source", Payload = LinkTemplates.MapMaster }
+            };
+        }
+
+        return new List<OverlayCard>
+        {
+            new() { Title = "PowerPyx", Kind = "source", Payload = LinkTemplates.PowerPyx },
+            new() { Title = "PSNProfiles", Kind = "source", Payload = LinkTemplates.PsnProfiles },
+            new() { Title = "Playground", Kind = "source", Payload = LinkTemplates.Playground },
+            new() { Title = "StopGame", Kind = "source", Payload = LinkTemplates.StopGame }
+        };
+    }
+
+    private void RenderUseful(GameAchievementList game)
+    {
+        var card = _cards.Count == 0 ? null : _cards[Math.Clamp(_nav.Index, 0, _cards.Count - 1)];
+        var source = card?.Payload ?? "";
+        var doc = UsefulStore.Load(_usefulRoot, game.AppId);
+        var fields = new LinkFields(game.GameName, game.AppId, "");
+        if (_nav.Useful == UsefulTab.Maps)
+        {
+            var maps = source == LinkTemplates.MapMaster ? doc.MapMaster : doc.MapGenie;
+            if (maps.Count == 0)
+                maps = [new MapCard { Title = card?.Title ?? source, Url = LinkTemplates.Resolve(_linkTemplates, _linkOverrides, game.AppId, source, fields) }];
+            var grid = new WrapPanel();
+            for (var i = 0; i < maps.Count; i++)
+            {
+                var map = maps[i];
+                var body = new StackPanel { Width = 220 };
+                if (!string.IsNullOrEmpty(map.LocalImage) && File.Exists(map.LocalImage))
+                {
+                    var image = new Image { Height = 110, Stretch = Stretch.UniformToFill };
+                    image.Source = WebpImages.Load(map.LocalImage, 320);
+                    body.Children.Add(image);
+                }
+                body.Children.Add(Label(map.Title, 15, true));
+                var host = FocusHost(body, _keyboard ? "Enter — открыть" : "A — открыть", map.Url, browser: true);
+                host.MouseLeftButtonUp += (_, args) =>
+                {
+                    args.Handled = true;
+                    AchievementLinks.Open(map.Url);
+                    Dismissed?.Invoke();
+                };
+                grid.Children.Add(host);
+            }
+            Detail.Children.Add(grid);
+        }
+        else
+        {
+            var guides = doc.Guides.Where(item => string.IsNullOrEmpty(source) || item.Source == source).ToList();
+            if (guides.Count == 0 && !string.IsNullOrEmpty(source))
+                guides.Add(new GuideCard { Title = card?.Title ?? source, Url = LinkTemplates.Resolve(_linkTemplates, _linkOverrides, game.AppId, source, fields), Source = source });
+            foreach (var guide in guides)
+            {
+                var text = string.IsNullOrEmpty(guide.Date) ? guide.Title : guide.Title + " — " + guide.Date;
+                var host = FocusHost(Label(text, 16, true), _keyboard ? "Enter — открыть" : "A — открыть", guide.Url, browser: true);
+                host.MouseLeftButtonUp += (_, args) =>
+                {
+                    args.Handled = true;
+                    AchievementLinks.Open(guide.Url);
+                    Dismissed?.Invoke();
+                };
+                Detail.Children.Add(host);
+            }
+        }
+
+        var collect = Chrome(Label(UiText.T("Собрать"), 16, true), false, double.NaN);
+        collect.Cursor = System.Windows.Input.Cursors.Hand;
+        collect.MouseLeftButtonUp += async (_, args) =>
+        {
+            args.Handled = true;
+            try
+            {
+                await UsefulCollector.CollectAsync(_usefulRoot, game.AppId, fields, _linkTemplates, _linkOverrides, _firecrawlKey);
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn($"Useful collect: {ex.Message}");
+            }
+            Render();
+        };
+        Detail.Children.Add(collect);
+    }
+
     private List<OverlayCard> BuildCards()
     {
         if (_nav.Library)
             return LibraryCards();
+        if (_nav.Section == PanelSection.Useful)
+            return UsefulList();
 
         var game = CurrentGame();
         if (game == null)
@@ -890,11 +1049,18 @@ public partial class OverlayPanelWindow : Window
 
     private string HintText()
     {
+        if (!_nav.Library && _nav.Section == PanelSection.Useful && _nav.Pane == PanelPane.Details)
+        {
+            if (_keyboard)
+                return "стрелки — карта    Enter — открыть    ← или Esc — к списку    1/2 — раздел";
+            return "крестовина — карта    A — открыть    ← или B — к списку    L2/R2 — раздел";
+        }
+
         if (!_nav.Library && _nav.Pane == PanelPane.Details)
         {
             if (_keyboard)
-                return "↑↓ — прокрутка    PgUp / PgDn — страница    Tab — ссылки и картинки    Enter — открыть    ← или Esc — к списку";
-            return "↑↓ — прокрутка    LT / RT — страница    Y — ссылки и картинки    A — открыть    ← или B — к списку";
+                return "↑↓ — прокрутка    PgUp / PgDn — страница    Tab — ссылки    Enter — открыть    ← или Esc — к списку    1/2 — раздел";
+            return "↑↓ и правый стик — прокрутка    PgUp / PgDn — страница    Y — ссылки    A — открыть    ← или B — к списку    L2/R2 — раздел";
         }
 
         if (!_nav.Library)
@@ -903,8 +1069,8 @@ public partial class OverlayPanelWindow : Window
                 ? (_keyboard ? "Esc — к играм" : "B — к играм")
                 : (_keyboard ? "Esc — закрыть" : "B — закрыть");
             if (_keyboard)
-                return "↑↓ — выбор    Enter или → — подсказки    Q / E — фильтр    " + back;
-            return "↑↓ — выбор    A или → — подсказки    L1 / R1 — фильтр    " + back;
+                return "↑↓ — выбор    Enter или → — подсказки    Q / E — фильтр    1/2 — раздел    " + back;
+            return "↑↓ — выбор    A или → — подсказки    L1 / R1 — фильтр    L2/R2 — раздел    " + back;
         }
 
         if (_keyboard)

@@ -135,6 +135,9 @@ public partial class SettingsWindow : Window
         DialogChrome.LoadWindowIcon(this);
         LoadValues(startWithWindows, availableLanguages);
         _loaded = true;
+        UiText.SetLanguage(_current.UiLanguage);
+        Loaded += (_, _) => UiText.Apply(this);
+        UiText.Apply(this);
         UpdateScaleState();
         UpdateSoundState();
         UpdateBackgroundState();
@@ -217,6 +220,23 @@ public partial class SettingsWindow : Window
         PanelShortcutBox.Text = _current.PanelShortcut ?? "";
         PauseGameToggle.IsChecked = _current.PauseGameOnPanel;
         PauseExclusionsBox.Text = _current.PauseExclusions ?? "";
+        UiLanguageBox.Items.Add("Русский");
+        UiLanguageBox.Items.Add("English");
+        UiLanguageBox.SelectedIndex = string.Equals(_current.UiLanguage, "en", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+        BackdropSlider.Value = _current.PanelBackdropOpacity is < 40 or > 95 ? 76 : _current.PanelBackdropOpacity;
+        PanelScaleSlider.Value = _current.PanelUiScale is < 85 or > 130 ? 100 : _current.PanelUiScale;
+        PanelFilterBox.Items.Add("Неполученные");
+        PanelFilterBox.Items.Add("Полученные");
+        PanelFilterBox.Items.Add("Все");
+        PanelFilterBox.Items.Add("Запоминать последний");
+        PanelFilterBox.SelectedIndex = _current.PanelDefaultFilter switch
+        {
+            "Obtained" => 1,
+            "All" => 2,
+            "Remember" => 3,
+            _ => 0
+        };
+        LinkTemplatesBox.Text = string.Join(Environment.NewLine, _current.LinkTemplates ?? LinkTemplates.DefaultLines());
         FillStrategeSources();
 
         SteamKeyMasked.Password = _current.SteamWebApiKey ?? "";
@@ -225,6 +245,27 @@ public partial class SettingsWindow : Window
 
         RebuildFolderList(GameFoldersList, _gameFolders, DescribeGameFolder);
         RebuildFolderList(SavesFoldersList, _savesFolders, DescribeSavesFolder);
+    }
+
+    private void OnUiLanguageChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_loaded || UiLanguageBox.SelectedIndex < 0)
+            return;
+        UiText.SetLanguage(UiLanguageBox.SelectedIndex == 1 ? "en" : "ru");
+        UiText.Apply(this);
+        SteamKeyReveal.Text = SteamKeyPlain.IsVisible ? UiText.T("Hide") : UiText.T("Show");
+    }
+
+    private void OnBackdropChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (BackdropValue != null)
+            BackdropValue.Text = $"{(int)e.NewValue}%";
+    }
+
+    private void OnPanelScaleChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (PanelScaleValue != null)
+            PanelScaleValue.Text = $"{(int)e.NewValue}%";
     }
 
     private SettingsData Collect() => new()
@@ -252,6 +293,19 @@ public partial class SettingsWindow : Window
         PanelShortcut = PanelShortcutBox.Text.Trim(),
         PauseGameOnPanel = PauseGameToggle.IsChecked == true,
         PauseExclusions = PauseExclusionsBox.Text.Trim(),
+        UiLanguage = UiLanguageBox.SelectedIndex == 1 ? "en" : "ru",
+        PanelBackdropOpacity = (int)BackdropSlider.Value,
+        PanelUiScale = (int)PanelScaleSlider.Value,
+        PanelDefaultFilter = PanelFilterBox.SelectedIndex switch
+        {
+            1 => "Obtained",
+            2 => "All",
+            3 => "Remember",
+            _ => "NotObtained"
+        },
+        PanelLastFilter = _current.PanelLastFilter ?? "NotObtained",
+        LinkTemplates = LinkTemplatesBox.Text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Select(line => line.Trim()).Where(line => line.Contains('=')).ToList(),
+        UsefulGameUrls = _current.UsefulGameUrls ?? new Dictionary<string, string>(),
         StrategePlatforms = _platforms.ToList(),
         StrategeListTemplates = _templates.ToList(),
         StrategeGameUrls = new Dictionary<string, string>(_gameUrls, StringComparer.Ordinal),
@@ -477,7 +531,7 @@ public partial class SettingsWindow : Window
             _presetSwatches.Add(swatch);
         }
 
-        _customSwatch = NewSwatch("Custom colour");
+        _customSwatch = NewSwatch(UiText.T("Custom colour"));
         _customSwatch.Click += OnPickCustomBackground;
     }
 
@@ -905,9 +959,9 @@ public partial class SettingsWindow : Window
             text.Children.Add(new TextBlock { Text = folders[i], FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis });
             text.Children.Add(new TextBlock { Text = statusText, FontSize = 12, Margin = new Thickness(0, 2, 0, 0), Foreground = (Brush)Resources[brushKey] });
 
-            var change = new Button { Content = "Change", Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(8, 0, 0, 0) };
+            var change = new Button { Content = UiText.T("Change"), Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(8, 0, 0, 0) };
             change.Click += (_, _) => ChangeFolder(folders, index, list, describe);
-            var remove = new Button { Content = "Remove", Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(6, 0, 0, 0) };
+            var remove = new Button { Content = UiText.T("Remove"), Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(6, 0, 0, 0) };
             remove.Click += (_, _) => { folders.RemoveAt(index); RebuildFolderList(list, folders, describe); };
 
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
@@ -942,18 +996,18 @@ public partial class SettingsWindow : Window
     {
         var path = AppConfig.ExpandEnvironmentVariables(raw);
         if (!Directory.Exists(path))
-            return ("drive not connected — kept, skipped for now", "StatusWarn");
+            return (UiText.T("drive not connected — kept, skipped for now"), "StatusWarn");
 
         try
         {
             var count = Directory.EnumerateFiles(path, "steam_appid.txt", AppUtilities.RecursiveScan).Count();
             return count == 0
-                ? ("no games with achievement metadata found", "StatusWarn")
-                : ($"{count} game{(count == 1 ? "" : "s")} with achievement metadata", "StatusGood");
+                ? (UiText.T("no games with achievement metadata found"), "StatusWarn")
+                : (count == 1 ? UiText.T("1 game with achievement metadata") : $"{count} {UiText.T("games with achievement metadata")}", "StatusGood");
         }
         catch (Exception ex)
         {
-            return ($"could not be scanned: {ex.Message}", "StatusWarn");
+            return ($"{UiText.T("could not be scanned:")} {ex.Message}", "StatusWarn");
         }
     }
 
@@ -961,16 +1015,16 @@ public partial class SettingsWindow : Window
     {
         var path = AppConfig.ExpandEnvironmentVariables(raw);
         if (!Directory.Exists(path))
-            return ("not found — nothing will be watched here", "StatusWarn");
+            return (UiText.T("not found — nothing will be watched here"), "StatusWarn");
 
         try
         {
             var count = Directory.GetDirectories(path).Length;
-            return ($"found · {count} game folder{(count == 1 ? "" : "s")} inside", "StatusGood");
+            return ($"{UiText.T("found")} · {count} {(count == 1 ? UiText.T("game folder inside") : UiText.T("game folders inside"))}", "StatusGood");
         }
         catch (Exception ex)
         {
-            return ($"could not be read: {ex.Message}", "StatusWarn");
+            return ($"{UiText.T("could not be read:")} {ex.Message}", "StatusWarn");
         }
     }
 
@@ -986,7 +1040,7 @@ public partial class SettingsWindow : Window
 
         SteamKeyPlain.Visibility = reveal ? Visibility.Visible : Visibility.Collapsed;
         SteamKeyMasked.Visibility = reveal ? Visibility.Collapsed : Visibility.Visible;
-        SteamKeyReveal.Text = reveal ? "Hide" : "Show";
+        SteamKeyReveal.Text = reveal ? UiText.T("Hide") : UiText.T("Show");
     }
 
     // --- Save ---
@@ -1000,9 +1054,9 @@ public partial class SettingsWindow : Window
     {
         var savesPaths = AppConfig.ParseGamesPaths(string.Join(";", _savesFolders));
         if (savesPaths.Length == 0)
-            return (2, "Add at least one GSE Saves folder — the app has nothing to watch without one, and won't start.");
+            return (2, UiText.T("Add at least one GSE Saves folder — the app has nothing to watch without one, and won't start."));
         if (!savesPaths.Any(Directory.Exists))
-            return (2, "None of these GSE Saves folders exist:\r\n\r\n" + string.Join("\r\n", savesPaths));
+            return (2, UiText.T("None of these GSE Saves folders exist:\r\n\r\n") + string.Join("\r\n", savesPaths));
 
         if (SoundToggle.IsChecked == true && CustomSoundRadio.IsChecked == true)
         {
@@ -1010,9 +1064,9 @@ public partial class SettingsWindow : Window
             // value that only resolves after expansion would fail silently at the first unlock.
             var soundPath = SoundPathBox.Text.Trim();
             if (soundPath.Length == 0)
-                return (1, "Choose a sound file, or select the built-in sound.");
+                return (1, UiText.T("Choose a sound file, or select the built-in sound."));
             if (!File.Exists(soundPath))
-                return (1, $"Sound file not found:\r\n\r\n{soundPath}\r\n\r\nSelect the built-in sound to use the default.");
+                return (1, UiText.T("Sound file not found:\r\n\r\n") + soundPath + "\r\n\r\n" + UiText.T("Select the built-in sound to use the default."));
         }
 
         var clash = ShortcutRules.Clash(ShortcutBox.Text, GameShortcutBox.Text, AllGamesShortcutBox.Text);
@@ -1020,13 +1074,13 @@ public partial class SettingsWindow : Window
             return (0, clash);
 
         if (!AchievementSync.IsUsableEndpoint(CollectEndpoint()))
-            return (4, "The endpoint has to be an http or https address.");
+            return (4, UiText.T("The endpoint has to be an http or https address."));
 
         if (!TryWholeNumber(UserIdBox.Text, out _))
-            return (4, "User ID has to be a whole number.");
+            return (4, UiText.T("User ID has to be a whole number."));
 
         if (!TryWholeNumber(OffsetBox.Text, out _))
-            return (4, "Time offset has to be a whole number of hours. 3 is the usual value.");
+            return (4, UiText.T("Time offset has to be a whole number of hours. 3 is the usual value."));
 
         return null;
     }

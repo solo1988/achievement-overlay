@@ -15,6 +15,18 @@ public enum PanelFilter
     NotObtained
 }
 
+public enum PanelSection
+{
+    Achievements,
+    Useful
+}
+
+public enum UsefulTab
+{
+    Maps,
+    Guides
+}
+
 public enum PanelCommand
 {
     Left,
@@ -25,6 +37,8 @@ public enum PanelCommand
     Back,
     NextTab,
     PreviousTab,
+    NextSection,
+    PreviousSection,
     NextLink,
     PreviousLink,
     ScrollDown,
@@ -46,7 +60,9 @@ public readonly record struct PanelNav(
     int Scroll,
     PanelFilter Filter = PanelFilter.NotObtained,
     PanelPane Pane = PanelPane.List,
-    int LinkIndex = -1);
+    int LinkIndex = -1,
+    PanelSection Section = PanelSection.Achievements,
+    UsefulTab Useful = UsefulTab.Maps);
 
 public readonly record struct PanelMove(PanelNav Nav, bool Close, bool Confirm, bool OpenLink = false);
 
@@ -73,9 +89,32 @@ public static class PanelNavigator
         var scroll = Math.Clamp(nav.Scroll, 0, maxScroll);
         nav = nav with { Index = index, Scroll = scroll };
         var inDetails = !nav.Library && nav.Pane == PanelPane.Details;
+        var usefulDetails = inDetails && nav.Section == PanelSection.Useful;
+        var link = nav.LinkIndex < 0 ? 0 : nav.LinkIndex;
 
         switch (command)
         {
+            case PanelCommand.NextSection when !nav.Library:
+            case PanelCommand.PreviousSection when !nav.Library:
+                var section = nav.Section == PanelSection.Achievements ? PanelSection.Useful : PanelSection.Achievements;
+                return new PanelMove(nav with { Section = section, Index = 0, Scroll = 0, Pane = PanelPane.List, LinkIndex = -1 }, false, false);
+            case PanelCommand.Left when usefulDetails:
+                if (columns > 1 && link > 0 && link % columns != 0)
+                    return new PanelMove(nav with { LinkIndex = link - 1 }, false, false);
+                return new PanelMove(nav with { Pane = PanelPane.List, LinkIndex = -1 }, false, false);
+            case PanelCommand.Right when usefulDetails && linkCount > 0:
+                return new PanelMove(nav with { LinkIndex = Math.Min(linkCount - 1, link + 1) }, false, false);
+            case PanelCommand.Up when usefulDetails && linkCount > 0:
+                return new PanelMove(nav with { LinkIndex = Math.Max(0, link - columns) }, false, false);
+            case PanelCommand.Down when usefulDetails && linkCount > 0:
+                return new PanelMove(nav with { LinkIndex = Math.Min(linkCount - 1, link + columns) }, false, false);
+            case PanelCommand.Confirm when usefulDetails && linkCount > 0 && nav.LinkIndex >= 0:
+                return new PanelMove(nav, false, false, true);
+            case PanelCommand.Back when usefulDetails:
+                return new PanelMove(nav with { Pane = PanelPane.List, LinkIndex = -1 }, false, false);
+            case PanelCommand.Right when !nav.Library && nav.Section == PanelSection.Useful && nav.Pane == PanelPane.List:
+            case PanelCommand.Confirm when !nav.Library && nav.Section == PanelSection.Useful && nav.Pane == PanelPane.List:
+                return new PanelMove(nav with { Pane = PanelPane.Details, Scroll = 0, LinkIndex = linkCount > 0 ? 0 : -1 }, false, false);
             case PanelCommand.Left when inDetails:
             case PanelCommand.Back when inDetails:
                 return new PanelMove(nav with { Pane = PanelPane.List, LinkIndex = -1 }, false, false);
@@ -108,6 +147,10 @@ public static class PanelNavigator
             case PanelCommand.NextTab when inDetails:
             case PanelCommand.PreviousTab when inDetails:
                 return new PanelMove(nav, false, false);
+            case PanelCommand.NextTab when !nav.Library && nav.Section == PanelSection.Useful:
+                return new PanelMove(nav with { Useful = nav.Useful == UsefulTab.Maps ? UsefulTab.Guides : UsefulTab.Maps, Index = 0, Pane = PanelPane.List, LinkIndex = -1 }, false, false);
+            case PanelCommand.PreviousTab when !nav.Library && nav.Section == PanelSection.Useful:
+                return new PanelMove(nav with { Useful = nav.Useful == UsefulTab.Guides ? UsefulTab.Maps : UsefulTab.Guides, Index = 0, Pane = PanelPane.List, LinkIndex = -1 }, false, false);
             case PanelCommand.NextTab:
                 return new PanelMove(nav with { Filter = CycleFilter(nav.Filter, 1), Index = 0, Scroll = 0, Pane = PanelPane.List, LinkIndex = -1 }, false, false);
             case PanelCommand.PreviousTab:
@@ -176,7 +219,16 @@ public static class PanelNavigator
         return (PanelTab)next;
     }
 
-    /// <summary>Неполученные, then Полученные, then Все. The panel opens on the first.</summary>
+    /// <summary>
+    /// The filter the panel should open on. <c>Remember</c> uses the last filter the user left on.
+    /// </summary>
+    public static PanelFilter OpeningFilter(string? mode, string? last)
+    {
+        var name = string.Equals(mode, "Remember", StringComparison.OrdinalIgnoreCase) ? last : mode;
+        return Enum.TryParse<PanelFilter>(name, ignoreCase: true, out var filter) ? filter : PanelFilter.NotObtained;
+    }
+
+    /// <summary>Неполученные, then Полученные, then Все. The panel opens on the first unless settings say otherwise.</summary>
     public static readonly PanelFilter[] FilterOrder = [PanelFilter.NotObtained, PanelFilter.Obtained, PanelFilter.All];
 
     public static PanelFilter CycleFilter(PanelFilter filter, int delta)

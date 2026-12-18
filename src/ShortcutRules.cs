@@ -27,7 +27,10 @@ internal static class ShortcutRules
                     continue;
 
                 if (string.Equals(entries[i].Value, entries[j].Value, StringComparison.OrdinalIgnoreCase))
-                    return $"'{entries[i].Value}' is assigned to both {entries[i].Name} and {entries[j].Name}. Each one needs its own combination.";
+                    return UiText.T("'{shortcut}' is assigned to both {a} and {b}. Each one needs its own combination.")
+                        .Replace("{shortcut}", entries[i].Value)
+                        .Replace("{a}", UiText.T(entries[i].Name))
+                        .Replace("{b}", UiText.T(entries[j].Name));
             }
         }
 

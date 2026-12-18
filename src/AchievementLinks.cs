@@ -8,15 +8,26 @@ namespace AchievementOverlay;
 /// </summary>
 public static class AchievementLinks
 {
-    public static string YouTube(string gameName, string achievementDisplayName)
+    public static string YouTube(
+        string gameName,
+        string achievementDisplayName,
+        IEnumerable<string>? templates = null,
+        IReadOnlyDictionary<string, string>? overrides = null,
+        string? appId = null)
     {
-        var query = $"{gameName} {achievementDisplayName} achievement";
-        return "https://www.youtube.com/results?search_query=" + Uri.EscapeDataString(query);
+        var fields = new LinkFields(gameName, appId ?? "", achievementDisplayName);
+        return LinkTemplates.Resolve(templates, overrides, appId ?? "", LinkTemplates.YouTube, fields);
     }
 
     /// <summary>The game's guide list, with no achievement search. One button per game, not per row.</summary>
-    public static string SteamGuides(string appId)
-        => $"https://steamcommunity.com/app/{Uri.EscapeDataString(appId ?? "")}/guides/";
+    public static string SteamGuides(
+        string appId,
+        IEnumerable<string>? templates = null,
+        IReadOnlyDictionary<string, string>? overrides = null)
+    {
+        var fields = new LinkFields("", appId ?? "", "");
+        return LinkTemplates.Resolve(templates, overrides, appId ?? "", LinkTemplates.SteamGuides, fields);
+    }
 
     public static void Open(string? url)
     {

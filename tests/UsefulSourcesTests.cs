@@ -1,0 +1,293 @@
+using System.IO;
+using AchievementOverlay;
+using Xunit;
+
+namespace AchievementOverlay.Tests;
+
+public class LinkTemplateTests
+{
+    [Fact]
+    public void Expand_FillsSlugQueryAndAppId()
+    {
+        var fields = new LinkFields("Elden Ring", "1245620", "Age of the Stars");
+        Assert.Equal("elden_ring", fields.SlugUnderscore);
+        Assert.Equal("elden-ring", fields.Slug);
+        Assert.Equal(
+            "https://mapgenie.io/elden-ring",
+            LinkTemplates.Expand("https://mapgenie.io/{slug}", fields));
+        Assert.Equal(
+            "https://stopgame.ru/game/elden_ring/solutions",
+            LinkTemplates.Expand("https://stopgame.ru/game/{slug_underscore}/solutions", fields));
+        Assert.Contains("1245620", LinkTemplates.Expand(LinkTemplates.TemplateFor(null, LinkTemplates.SteamGuides), fields));
+        Assert.Contains(Uri.EscapeDataString("Elden Ring Age of the Stars"), LinkTemplates.Expand("https://example/?q={query}", fields));
+    }
+
+    [Fact]
+    public void YouTubeAndSteamGuides_UseSavedTemplatesAndOverrides()
+    {
+        var templates = new[]
+        {
+            "youtube=https://videos.example/search?q={game}%20{achievement}",
+            "steam=https://guides.example/{appid}"
+        };
+        var overrides = new Dictionary<string, string> { ["220|youtube"] = "https://videos.example/half-life" };
+
+        Assert.Equal("https://videos.example/half-life", AchievementLinks.YouTube("Half-Life 2", "City 17", templates, overrides, "220"));
+        Assert.Equal(
+            "https://videos.example/search?q=Half-Life%202%20City%2017",
+            AchievementLinks.YouTube("Half-Life 2", "City 17", templates, overrides, "10"));
+        Assert.Equal("https://guides.example/220", AchievementLinks.SteamGuides("220", templates, overrides));
+        Assert.Contains("achievement", AchievementLinks.YouTube("Half-Life 2", "City 17"));
+    }
+
+    [Fact]
+    public void OpeningFilter_RemembersTheLastChoice()
+    {
+        Assert.Equal(PanelFilter.Obtained, PanelNavigator.OpeningFilter("Obtained", "All"));
+        Assert.Equal(PanelFilter.All, PanelNavigator.OpeningFilter("Remember", "All"));
+        Assert.Equal(PanelFilter.NotObtained, PanelNavigator.OpeningFilter("Remember", "nope"));
+        Assert.Equal(PanelFilter.NotObtained, PanelNavigator.OpeningFilter(null, null));
+    }
+
+    [Fact]
+    public void Resolve_PrefersThePerGameOverride()
+    {
+        var fields = new LinkFields("Game", "10", "");
+        var url = LinkTemplates.Resolve(
+            LinkTemplates.DefaultLines(),
+            new Dictionary<string, string> { ["10|mapgenie"] = "https://example/custom" },
+            "10",
+            LinkTemplates.MapGenie,
+            fields);
+        Assert.Equal("https://example/custom", url);
+    }
+}
+
+public class PlaytimeTests
+{
+    [Fact]
+    public void Format_IsHoursMinutesSeconds()
+    {
+        Assert.Equal("0:07:32", PlaytimeFile.Format(452));
+        Assert.Equal("12:05:33", PlaytimeFile.Format(12 * 3600 + 5 * 60 + 33));
+        Assert.Equal("0:42:10", PlaytimeFile.Format(42 * 60 + 10));
+    }
+
+    [Fact]
+    public void Read_UsesTheLargestFile_AndAcceptsTheExtensionlessName()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "play-" + Guid.NewGuid().ToString("N"));
+        var other = Path.Combine(Path.GetTempPath(), "playb-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(root, "220"));
+        Directory.CreateDirectory(Path.Combine(other, "220"));
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "220", "playtime.txt"), " 100 \n");
+            File.WriteAllText(Path.Combine(other, "220", "playtime"), "250");
+            Assert.Equal(250UL, PlaytimeFile.Read(new[] { root, other }, "220"));
+            Assert.Null(PlaytimeFile.Read(new[] { root }, "missing"));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+            Directory.Delete(other, true);
+        }
+    }
+}
+
+public class UsefulParserTests
+{
+    [Fact]
+    public void MapMaster_ReadsPublishedMapsFromTheInertiaPayload()
+    {
+        const string html = """
+            <div id="app" data-page="{&quot;props&quot;:{&quot;game&quot;:{&quot;hash&quot;:&quot;elden-ring&quot;},&quot;maps&quot;:[{&quot;hash&quot;:&quot;later&quot;,&quot;title&quot;:&quot;Later&quot;,&quot;published&quot;:true,&quot;order&quot;:2,&quot;logo&quot;:&quot;/img/later.webp?v=2&quot;},{&quot;hash&quot;:&quot;hidden&quot;,&quot;title&quot;:&quot;Hidden&quot;,&quot;published&quot;:false,&quot;order&quot;:0,&quot;logo&quot;:&quot;/x.png&quot;},{&quot;hash&quot;:&quot;first&quot;,&quot;title&quot;:&quot;First&quot;,&quot;published&quot;:true,&quot;order&quot;:1,&quot;logo&quot;:&quot;https://cdn.example/first.png&quot;}]}}">
+            </div>
+            """;
+
+        var maps = UsefulSources.ParseMapMaster(html);
+
+        Assert.Equal(2, maps.Count);
+        Assert.Equal("First", maps[0].Title);
+        Assert.Equal("https://mapmaster.io/games/elden-ring/maps/first", maps[0].Url);
+        Assert.Equal("https://cdn.example/first.png", maps[0].ImageUrl);
+        Assert.Equal("https://mapmaster.io/img/later.webp?v=2", maps[1].ImageUrl);
+    }
+
+    [Fact]
+    public void MapGenie_ReadsCards_AndRejectsTheChallengePage()
+    {
+        const string html = """
+            <a class="card game-item" href="/elden-ring/maps/limgrave">
+              <img class="card-img-top" src="https://cdn.example/limgrave.webp" />
+              <h4 class="card-title">Limgrave</h4>
+            </a>
+            """;
+        var maps = UsefulSources.ParseMapGenie(html);
+        var map = Assert.Single(maps);
+        Assert.Equal("Limgrave", map.Title);
+        Assert.Equal("https://mapgenie.io/elden-ring/maps/limgrave", map.Url);
+        Assert.Equal("https://cdn.example/limgrave.webp", map.ImageUrl);
+        Assert.Empty(UsefulSources.ParseMapGenie("<title>Client Challenge</title>"));
+    }
+
+    [Fact]
+    public void PowerPyx_KeepsOnlyTheNamedGame()
+    {
+        const string html = """
+            <article class="entry">
+              <h2 class="entry-title"><a class="entry-title-link" href="https://www.powerpyx.com/elden-ring-guide/">Elden Ring Guide</a></h2>
+              <time class="entry-time">February 25, 2022</time>
+            </article>
+            <article class="entry">
+              <h2 class="entry-title"><a class="entry-title-link" href="https://www.powerpyx.com/nightreign/">Elden Ring Nightreign</a></h2>
+            </article>
+            """;
+        var guides = UsefulSources.ParsePowerPyx(html, "Elden Ring");
+        Assert.Equal("Elden Ring Guide", Assert.Single(guides).Title);
+        Assert.Equal("February 25, 2022", guides[0].Date);
+
+        const string json = """
+            [{"title":{"rendered":"Elden Ring Walkthrough"},"link":"https://www.powerpyx.com/elden-ring/","date":"2022-02-25"},
+             {"title":{"rendered":"Other Game"},"link":"https://www.powerpyx.com/other/","date":"2022-01-01"}]
+            """;
+        Assert.Equal("https://www.powerpyx.com/elden-ring/", Assert.Single(UsefulSources.ParsePowerPyxJson(json, "Elden Ring")).Url);
+    }
+
+    [Fact]
+    public void StopGame_StripsTheWalkthroughPrefix()
+    {
+        const string html = """
+            <article data-material-card="1">
+              <a href="/show/12345" aria-label="Прохождение: Elden Ring">text</a>
+            </article>
+            """;
+        var guide = Assert.Single(UsefulSources.ParseStopGame(html));
+        Assert.Equal("Elden Ring", guide.Title);
+        Assert.Equal("https://stopgame.ru/show/12345", guide.Url);
+    }
+
+    [Fact]
+    public void Hltb_ConvertsSecondsAndReadsTheInitToken()
+    {
+        const string json = """
+            {"data":[{"game_name":"Other","comp_main":10,"comp_plus":20,"comp_100":30},{"game_name":"Elden Ring","comp_main":100800,"comp_plus":162000,"comp_100":216000}]}
+            """;
+        var times = UsefulSources.ParseHltb(json, "Elden Ring");
+        Assert.NotNull(times);
+        Assert.Equal(28, times.MainHours);
+        Assert.Equal(45, times.ExtraHours);
+        Assert.Equal(60, times.CompleteHours);
+        Assert.Equal("HLTB: 28ч / 45ч", times.Compact());
+
+        var psn = UsefulSources.ParseGuideLinks(
+            """
+            <a href="https://psnprofiles.com/login">Log in</a>
+            <a href="https://psnprofiles.com/">Home</a>
+            <a href="https://psnprofiles.com/forum/1">Forum</a>
+            <a href="https://psnprofiles.com/guide/123-the-witcher"><span>The Witcher — trophy guide</span></a>
+            <a href="/guide/city-17-secrets"></a>
+            <a href="https://psnprofiles.com/trophies/1">Trophies</a>
+            """,
+            "psnprofiles",
+            "psnprofiles.com");
+        Assert.Equal(2, psn.Count);
+        Assert.Equal("The Witcher — trophy guide", psn[0].Title);
+        Assert.EndsWith("/guide/123-the-witcher", psn[0].Url);
+        Assert.Equal("City 17 Secrets", psn[1].Title);
+
+        var play = UsefulSources.ParseGuideLinks(
+            """
+            <a href="https://www.playground.ru/login">Вход</a>
+            <a href="https://www.playground.ru/">Главная</a>
+            <a href="https://www.playground.ru/elden_ring/guide/map">Карта</a>
+            [Прохождение](https://www.playground.ru/game/guide/walkthrough)
+            <a href="https://www.playground.ru/ads/banner">Реклама</a>
+            """,
+            "playground",
+            "playground.ru");
+        Assert.Equal(2, play.Count);
+        Assert.Equal("Карта", play[0].Title);
+        Assert.Equal("Прохождение", play[1].Title);
+        Assert.DoesNotContain(play, card => card.Url.Contains("login", StringComparison.OrdinalIgnoreCase) || card.Url.Contains("/ads", StringComparison.OrdinalIgnoreCase));
+
+        var init = UsefulSources.ParseHltbInit("""{"token":"abc","hpKey":"search","hpVal":"xyz"}""");
+        Assert.Equal(("abc", "search", "xyz"), init);
+    }
+}
+
+public class UiTextTests
+{
+    [Fact]
+    public void Apply_TranslatesButtonsAndRestoresEnglish()
+    {
+        Exception? error = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                UiText.SetLanguage("ru");
+                var button = new System.Windows.Controls.Button { Content = "Save" };
+                var check = new System.Windows.Controls.CheckBox { Content = "Start with Windows" };
+                var panel = new System.Windows.Controls.StackPanel();
+                panel.Children.Add(button);
+                panel.Children.Add(check);
+                UiText.Apply(panel);
+                if (!string.Equals(button.Content as string, "Сохранить", StringComparison.Ordinal))
+                    throw new InvalidOperationException(button.Content as string);
+                if (!string.Equals(check.Content as string, "Запускать с Windows", StringComparison.Ordinal))
+                    throw new InvalidOperationException(check.Content as string);
+                UiText.SetLanguage("en");
+                UiText.Apply(panel);
+                if (!string.Equals(button.Content as string, "Save", StringComparison.Ordinal))
+                    throw new InvalidOperationException(button.Content as string);
+                UiText.SetLanguage("ru");
+                var tip = new System.Windows.Controls.RadioButton { ToolTip = "Top left" };
+                panel.Children.Add(tip);
+                UiText.Apply(panel);
+                if (!string.Equals(tip.ToolTip as string, "Слева сверху", StringComparison.Ordinal))
+                    throw new InvalidOperationException(tip.ToolTip as string);
+                UiText.SetLanguage("en");
+                UiText.Apply(panel);
+                if (!string.Equals(button.Content as string, "Save", StringComparison.Ordinal))
+                    throw new InvalidOperationException(button.Content as string);
+                if (!string.Equals(tip.ToolTip as string, "Top left", StringComparison.Ordinal))
+                    throw new InvalidOperationException(tip.ToolTip as string);
+                UiText.SetLanguage("ru");
+            }
+            catch (Exception ex)
+            {
+                error = ex;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        if (error != null)
+            throw error;
+    }
+
+    [Fact]
+    public void RussianIsTheDefault_AndEnglishRoundTrips()
+    {
+        UiText.SetLanguage(null);
+        Assert.Equal("Общие", UiText.T("General"));
+        Assert.Equal("Механик", UiText.GearheadTitle());
+        UiText.SetLanguage("en");
+        Assert.Equal("General", UiText.T("Общие"));
+        Assert.Equal("Gearhead", UiText.T("Механик"));
+        UiText.SetLanguage("ru");
+        Assert.Equal("Achievement Overlay — Настройки", UiText.T("Achievement Overlay — Settings"));
+        Assert.Equal("Слева сверху", UiText.T("Top left"));
+        Assert.Equal("Поиск в магазине Steam…", UiText.T("Searching the Steam store…"));
+        Assert.Equal("Скопировано в буфер.", UiText.T("Copied to the clipboard."));
+        Assert.Equal("панель геймпада", UiText.T("the gamepad panel"));
+        Assert.NotEqual(
+            "Fetches achievement schemas and icons while adding a game. Get one at steamcommunity.com/dev/apikey — it's only needed during that, so you can revoke it straight after.",
+            UiText.T("Fetches achievement schemas and icons while adding a game. Get one at steamcommunity.com/dev/apikey — it's only needed during that, so you can revoke it straight after."));
+        Assert.NotEqual(
+            "The tool searches the folder you pick — including deeply nested Unreal Engine paths — for the game's Steam library file (steam_api64.dll or steam_api.dll). That file's folder is where the achievement configuration will be written.",
+            UiText.T("The tool searches the folder you pick — including deeply nested Unreal Engine paths — for the game's Steam library file (steam_api64.dll or steam_api.dll). That file's folder is where the achievement configuration will be written."));
+        Assert.Contains("firecrawl.dev", UiText.T("The real text can be fetched from SteamDB, which is behind Cloudflare, so the tool reads it through Firecrawl — a hosted scraper. Create a free account at firecrawl.dev, copy your API key, and paste it below."));
+    }
+}

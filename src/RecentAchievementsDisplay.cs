@@ -58,7 +58,9 @@ public sealed class RecentAchievementsDisplay : IDisposable
         var gameWindowRect = AppUtilities.GetForegroundWindowRect();
         // The settings dialog allows clearing the shortcut, leaving the tray menu as the way in.
         var shortcut = _config.RecentAchievementsShortcut;
-        var dismissHint = string.IsNullOrWhiteSpace(shortcut) ? "Press Esc to hide" : $"Press {shortcut} or Esc to hide";
+        var dismissHint = string.IsNullOrWhiteSpace(shortcut)
+            ? UiText.T("Press Esc to hide")
+            : UiText.IsRussian ? $"Нажмите {shortcut} или Esc, чтобы скрыть" : $"Press {shortcut} or Esc to hide";
 
         // Resolved once and shared by every window in the panel: a settings save mid-cascade must not
         // be able to leave half the stack in one corner and half in another.
@@ -72,7 +74,8 @@ public sealed class RecentAchievementsDisplay : IDisposable
         // Show footer first (info bar with dismiss instructions)
         var footer = new NotificationWindow(appearance);
         var footerTop = NotificationPlacement.TopFor(anchor, flushEdge, 40); // rough estimate, corrected after render
-        footer.ShowFooter($"Achievement Overlay \u2014 Recent achievements\n\n{dismissHint}", gameWindowRect, footerTop,
+        var recentTitle = UiText.T("Recent achievements");
+        footer.ShowFooter($"Achievement Overlay \u2014 {recentTitle}\n\n{dismissHint}", gameWindowRect, footerTop,
             NotificationPlacement.SlideOffset(anchor, gameWindowRect));
         _windows.Add(footer);
 
@@ -134,7 +137,13 @@ public sealed class RecentAchievementsDisplay : IDisposable
         // App settings, never a game's: the panel stacks entries from several games at once, so no
         // one game's config can speak for the stack.
         _soundPlayer?.Play(_config.SoundEnabled, _config.SoundPath);
-        window.ShowRecent(entry.AchievementName, entry.Description, entry.IconPath, ctx.GameWindowRect, finalTop, slideOffset, gameInfoLine);
+        var shownName = entry.AchievementName is TrackingConfirmation.Title or "Achievement Connoisseur"
+            ? UiText.T(entry.AchievementName)
+            : entry.AchievementName;
+        var shownDescription = entry.Description.StartsWith("Configure achievement tracking for\n", StringComparison.Ordinal)
+            ? UiText.GearheadDescription(entry.Description.Split('\n')[^1])
+            : entry.Description;
+        window.ShowRecent(shownName, shownDescription, entry.IconPath, ctx.GameWindowRect, finalTop, slideOffset, gameInfoLine);
         _windows.Add(window);
 
         window.Dispatcher.BeginInvoke(() =>
