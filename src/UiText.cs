@@ -327,18 +327,30 @@ public static class UiText
         {
             if (!seen.Add(node))
                 return;
-            Translate(node);
-            // Copy first. Changing a Run's text can rebuild the inline collection, and enumerating
-            // that live collection then throws "Collection was modified".
-            var logicalChildren = new List<DependencyObject>();
-            foreach (var child in LogicalTreeHelper.GetChildren(node))
+
+            // A plain TextBlock stores its words in Text. Writing that property replaces the
+            // implicit Run, so the walk must not then visit the collection it just rebuilt.
+            // A Hyperlink or Span stays put, and the Runs inside it are translated instead.
+            var skipLogical = false;
+            if (node is TextBlock block && ContainsOnlyRuns(block))
             {
-                if (child is DependencyObject logical)
-                    logicalChildren.Add(logical);
+                Assign(block, TextBlock.TextProperty, block.Text);
+                skipLogical = true;
             }
 
-            foreach (var logical in logicalChildren)
-                Walk(logical);
+            Translate(node);
+            if (!skipLogical)
+            {
+                var logicalChildren = new List<DependencyObject>();
+                foreach (var child in LogicalTreeHelper.GetChildren(node))
+                {
+                    if (child is DependencyObject logical)
+                        logicalChildren.Add(logical);
+                }
+
+                foreach (var logical in logicalChildren)
+                    Walk(logical);
+            }
 
             // A TextBlock's logical children are Runs, Hyperlinks and Spans. Those are content
             // elements, not visuals, and GetChildrenCount throws on them.
@@ -351,6 +363,17 @@ public static class UiText
         }
 
         Walk(root);
+    }
+
+    private static bool ContainsOnlyRuns(TextBlock block)
+    {
+        foreach (Inline inline in block.Inlines)
+        {
+            if (inline is not Run)
+                return false;
+        }
+
+        return true;
     }
 
     private static void Translate(DependencyObject node)
