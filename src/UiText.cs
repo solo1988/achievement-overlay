@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Media;
 
 namespace AchievementOverlay;
@@ -71,6 +72,7 @@ public static class UiText
         Pair("Recent achievements", "Недавние достижения");
         Pair("Gearhead", "Механик");
         Pair("Achievement Connoisseur", "Знаток достижений");
+        Pair("Install and configure Achievement Overlay", "Установить и настроить Achievement Overlay");
         Pair("Add game", "Добавить игру");
         Pair("Next", "Далее");
         Pair("Browse for folder", "Выбрать папку");
@@ -308,6 +310,8 @@ public static class UiText
 
     public static string ConnoisseurTitle() => T("Achievement Connoisseur");
 
+    public static string ConnoisseurDescription() => T("Install and configure Achievement Overlay");
+
     public static readonly DependencyProperty OriginalsProperty = DependencyProperty.RegisterAttached(
         "Originals", typeof(Dictionary<DependencyProperty, string>), typeof(UiText));
 
@@ -330,9 +334,14 @@ public static class UiText
                     Walk(logical);
             }
 
-            var count = VisualTreeHelper.GetChildrenCount(node);
-            for (var i = 0; i < count; i++)
-                Walk(VisualTreeHelper.GetChild(node, i));
+            // A TextBlock's logical children are Runs, Hyperlinks and Spans. Those are content
+            // elements, not visuals, and GetChildrenCount throws on them.
+            if (node is Visual or System.Windows.Media.Media3D.Visual3D)
+            {
+                var count = VisualTreeHelper.GetChildrenCount(node);
+                for (var i = 0; i < count; i++)
+                    Walk(VisualTreeHelper.GetChild(node, i));
+            }
         }
 
         Walk(root);
@@ -340,9 +349,22 @@ public static class UiText
 
     private static void Translate(DependencyObject node)
     {
+        // Run carries the words. Hyperlink and Span only group child Runs, so they have nothing
+        // of their own to translate, and none of the three is a visual.
+        if (node is Run run)
+        {
+            Assign(run, Run.TextProperty, run.Text);
+            return;
+        }
+
+        if (node is not (Visual or System.Windows.Media.Media3D.Visual3D))
+            return;
+
         if (node is Window window)
             Assign(window, Window.TitleProperty, window.Title);
-        if (node is TextBlock block)
+        // Setting Text replaces every inline. A Hyperlink would be lost, so a block that is more
+        // than plain Runs keeps its structure and the Runs below are translated instead.
+        if (node is TextBlock block && block.Inlines.All(inline => inline is Run))
             Assign(block, TextBlock.TextProperty, block.Text);
         if (node is HeaderedContentControl header && header.Header is string headerText)
             Assign(header, HeaderedContentControl.HeaderProperty, headerText);

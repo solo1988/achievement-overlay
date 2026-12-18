@@ -142,7 +142,9 @@ public sealed class RecentAchievementsDisplay : IDisposable
             : entry.AchievementName;
         var shownDescription = entry.Description.StartsWith("Configure achievement tracking for\n", StringComparison.Ordinal)
             ? UiText.GearheadDescription(entry.Description.Split('\n')[^1])
-            : entry.Description;
+            : entry.Description == "Install and configure Achievement Overlay"
+                ? UiText.ConnoisseurDescription()
+                : entry.Description;
         window.ShowRecent(shownName, shownDescription, entry.IconPath, ctx.GameWindowRect, finalTop, slideOffset, gameInfoLine);
         _windows.Add(window);
 

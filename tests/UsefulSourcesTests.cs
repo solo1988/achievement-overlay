@@ -93,6 +93,25 @@ public class PlaytimeTests
             Directory.Delete(other, true);
         }
     }
+
+    [Fact]
+    public void Read_SkipsAFileThatCannotBeOpened()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "playlock-" + Guid.NewGuid().ToString("N"));
+        var folder = Path.Combine(root, "220");
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, "playtime.txt");
+        File.WriteAllText(path, "15");
+        try
+        {
+            using var locked = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None);
+            Assert.Null(PlaytimeFile.Read(new[] { root }, "220"));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
 }
 
 public class UsefulParserTests
@@ -254,6 +273,54 @@ public class UiTextTests
                 if (!string.Equals(tip.ToolTip as string, "Top left", StringComparison.Ordinal))
                     throw new InvalidOperationException(tip.ToolTip as string);
                 UiText.SetLanguage("ru");
+            }
+            catch (Exception ex)
+            {
+                error = ex;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        if (error != null)
+            throw error;
+    }
+
+    [Fact]
+    public void Apply_TranslatesPlainTextAndInlinesWithoutThrowing()
+    {
+        Exception? error = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                UiText.SetLanguage("ru");
+                var plain = new System.Windows.Controls.TextBlock { Text = "Save" };
+                var rich = new System.Windows.Controls.TextBlock();
+                rich.Inlines.Add(new System.Windows.Documents.Run("Cancel"));
+                rich.Inlines.Add(new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run("Close"))
+                {
+                    NavigateUri = new Uri("https://example.com")
+                });
+                var panel = new System.Windows.Controls.StackPanel();
+                panel.Children.Add(plain);
+                panel.Children.Add(rich);
+                UiText.Apply(panel);
+                if (plain.Text != "Сохранить")
+                    throw new InvalidOperationException(plain.Text);
+                if (!rich.Inlines.OfType<System.Windows.Documents.Hyperlink>().Any())
+                    throw new InvalidOperationException("hyperlink was removed");
+                if (string.Concat(rich.Inlines.Select(inline => inline is System.Windows.Documents.Run run ? run.Text : ((System.Windows.Documents.Hyperlink)inline).Inlines.OfType<System.Windows.Documents.Run>().First().Text)) != "ОтменаЗакрыть")
+                    throw new InvalidOperationException("inline text");
+                UiText.SetLanguage("en");
+                UiText.Apply(panel);
+                if (plain.Text != "Save")
+                    throw new InvalidOperationException(plain.Text);
+                var restored = string.Concat(rich.Inlines.Select(inline => inline is System.Windows.Documents.Run run ? run.Text : ((System.Windows.Documents.Hyperlink)inline).Inlines.OfType<System.Windows.Documents.Run>().First().Text));
+                if (restored != "CancelClose")
+                    throw new InvalidOperationException(restored);
+                UiText.SetLanguage("ru");
+                Assert.Equal("Установить и настроить Achievement Overlay", UiText.ConnoisseurDescription());
             }
             catch (Exception ex)
             {
