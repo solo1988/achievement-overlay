@@ -11,6 +11,9 @@ public sealed class UsefulDocument
     public List<GuideCard> Guides { get; set; } = new();
     public HltbTimes? Hltb { get; set; }
     public bool MapGenieChallenged { get; set; }
+
+    /// <summary>Source id to the URL that last returned a real page. Tried first on the next refresh.</summary>
+    public Dictionary<string, string> ResolvedUrls { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 public static class UsefulStore
@@ -26,7 +29,9 @@ public static class UsefulStore
             return new UsefulDocument();
         try
         {
-            return JsonSerializer.Deserialize<UsefulDocument>(File.ReadAllText(path), Json) ?? new UsefulDocument();
+            var document = JsonSerializer.Deserialize<UsefulDocument>(File.ReadAllText(path), Json) ?? new UsefulDocument();
+            document.ResolvedUrls ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            return document;
         }
         catch (Exception ex) when (ex is IOException or JsonException)
         {
@@ -59,7 +64,8 @@ public static class UsefulCollector
         IReadOnlyDictionary<string, string>? overrides,
         string? firecrawlKey,
         HttpMessageHandler? handler = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        TimeSpan? pause = null)
     {
         var document = UsefulStore.Load(root, appId);
         using var http = handler == null
@@ -69,56 +75,54 @@ public static class UsefulCollector
         http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
         http.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "text/html,application/xhtml+xml");
 
-        string Url(string id) => LinkTemplates.Resolve(templates, overrides, appId, id, fields);
+        var wait = pause ?? Gap;
+        document.ResolvedUrls ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-        var masterHtml = await GetHtml(http, Url(LinkTemplates.MapMaster), firecrawlKey, cancellationToken);
-        if (masterHtml != null)
-            document.MapMaster = UsefulSources.ParseMapMaster(masterHtml).ToList();
-        await Task.Delay(Gap, cancellationToken);
+        var master = await FirstPage(http, templates, overrides, document, appId, LinkTemplates.MapMaster, fields, firecrawlKey, cancellationToken);
+        if (master.Html != null)
+            document.MapMaster = UsefulSources.ParseMapMaster(master.Html).ToList();
 
-        var genieHtml = await GetHtml(http, Url(LinkTemplates.MapGenie), firecrawlKey, cancellationToken);
-        document.MapGenieChallenged = UsefulSources.IsClientChallenge(genieHtml);
-        document.MapGenie = UsefulSources.ParseMapGenie(genieHtml ?? "").ToList();
-        if (document.MapGenie.Count == 0)
+        if (wait > TimeSpan.Zero)
+            await Task.Delay(wait, cancellationToken);
+        var genie = await FirstPage(http, templates, overrides, document, appId, LinkTemplates.MapGenie, fields, firecrawlKey, cancellationToken);
+        document.MapGenieChallenged = UsefulSources.IsClientChallenge(genie.Html);
+        document.MapGenie = UsefulSources.ParseMapGenie(genie.Html ?? "").ToList();
+        if (document.MapGenie.Count == 0 && genie.Url.Length > 0)
+            document.MapGenie.Add(new MapCard { Title = "MapGenie", Url = genie.Url });
+
+        if (wait > TimeSpan.Zero)
+            await Task.Delay(wait, cancellationToken);
+        var pyx = await FirstPage(http, templates, overrides, document, appId, LinkTemplates.PowerPyx, fields, firecrawlKey, cancellationToken);
+        var guides = new List<GuideCard>();
+        if (pyx.Html != null)
+            guides.AddRange(UsefulSources.ParsePowerPyx(pyx.Html, fields.Game));
+
+        if (wait > TimeSpan.Zero)
+            await Task.Delay(wait, cancellationToken);
+        var stop = await FirstPage(http, templates, overrides, document, appId, LinkTemplates.StopGame, fields, firecrawlKey, cancellationToken);
+        if (stop.Html != null)
+            guides.AddRange(UsefulSources.ParseStopGame(stop.Html));
+        if (stop.Url.Length > 0 && guides.All(card => !string.Equals(card.Url, stop.Url, StringComparison.OrdinalIgnoreCase)))
+            guides.Add(new GuideCard { Title = "StopGame", Url = stop.Url, Source = LinkTemplates.StopGame });
+
+        if (wait > TimeSpan.Zero)
+            await Task.Delay(wait, cancellationToken);
+        var play = await FirstPage(http, templates, overrides, document, appId, LinkTemplates.Playground, fields, firecrawlKey, cancellationToken);
+        if (play.Url.Length > 0)
         {
-            document.MapGenie.Add(new MapCard { Title = "MapGenie", Url = Url(LinkTemplates.MapGenie) });
+            guides.Add(new GuideCard { Title = "Playground", Url = play.Url, Source = LinkTemplates.Playground });
+            if (play.Url.TrimEnd('/').EndsWith("/guide", StringComparison.OrdinalIgnoreCase))
+                guides.Add(new GuideCard { Title = "Playground — прохождение", Url = play.Url.TrimEnd('/') + "/walkthrough", Source = LinkTemplates.Playground });
         }
 
-        await Task.Delay(Gap, cancellationToken);
-        var pyx = await GetHtml(http, Url(LinkTemplates.PowerPyx), firecrawlKey, cancellationToken);
-        var guides = new List<GuideCard>();
-        if (pyx != null)
-            guides.AddRange(UsefulSources.ParsePowerPyx(pyx, fields.Game));
-        await Task.Delay(Gap, cancellationToken);
-        var stop = await GetHtml(http, Url(LinkTemplates.StopGame), firecrawlKey, cancellationToken);
-        if (stop != null)
-            guides.AddRange(UsefulSources.ParseStopGame(stop));
-
-        var psnUrl = Url(LinkTemplates.PsnProfiles);
-        var psnHtml = await GetHtml(http, psnUrl, firecrawlKey, cancellationToken);
-        var psn = new List<GuideCard> { new() { Title = "PSNProfiles", Url = psnUrl, Source = LinkTemplates.PsnProfiles } };
-        if (psnHtml != null)
-            psn.AddRange(UsefulSources.ParseGuideLinks(psnHtml, LinkTemplates.PsnProfiles, "psnprofiles.com"));
-        await Task.Delay(Gap, cancellationToken);
-
-        var playUrl = Url(LinkTemplates.Playground);
-        var playHtml = await GetHtml(http, playUrl, firecrawlKey, cancellationToken);
-        var play = new List<GuideCard>
-        {
-            new() { Title = "Playground", Url = playUrl, Source = LinkTemplates.Playground }
-        };
-        if (playUrl.TrimEnd('/').EndsWith("/guide", StringComparison.OrdinalIgnoreCase))
-            play.Add(new GuideCard { Title = "Playground — прохождение", Url = playUrl.TrimEnd('/') + "/walkthrough", Source = LinkTemplates.Playground });
-        if (playHtml != null)
-            play.AddRange(UsefulSources.ParseGuideLinks(playHtml, LinkTemplates.Playground, "playground.ru"));
-
-        guides.InsertRange(0, psn);
-        guides.InsertRange(psn.Count, play);
+        if (play.Html != null)
+            guides.AddRange(UsefulSources.ParseGuideLinks(play.Html, LinkTemplates.Playground, "playground.ru"));
         document.Guides = guides;
 
         if (document.Hltb == null)
         {
-            await Task.Delay(Gap, cancellationToken);
+            if (wait > TimeSpan.Zero)
+                await Task.Delay(wait, cancellationToken);
             document.Hltb = await TryHltb(http, fields.Game, firecrawlKey, cancellationToken);
         }
 
@@ -191,6 +195,89 @@ public static class UsefulCollector
         {
             return null;
         }
+    }
+
+    private static async Task<(string Url, string? Html)> FirstPage(
+        HttpClient http,
+        IEnumerable<string>? templates,
+        IReadOnlyDictionary<string, string>? overrides,
+        UsefulDocument document,
+        string appId,
+        string source,
+        LinkFields fields,
+        string? firecrawlKey,
+        CancellationToken cancellationToken)
+    {
+        var template = LinkTemplates.TemplateFor(templates, source);
+        var slugSources = source is LinkTemplates.MapGenie or LinkTemplates.MapMaster or LinkTemplates.StopGame or LinkTemplates.Playground;
+        overrides ??= new Dictionary<string, string>();
+        var key = LinkTemplates.OverrideKey(appId, source);
+        var hasOverride = overrides.TryGetValue(key, out var pinned) && !string.IsNullOrWhiteSpace(pinned);
+        document.ResolvedUrls.TryGetValue(source, out var remembered);
+        var urls = LinkTemplates.OrderUrls(
+            hasOverride ? null : remembered,
+            hasOverride || !slugSources ? [] : LinkTemplates.CandidateUrls(template, fields),
+            hasOverride ? pinned : null);
+        if (!hasOverride && !slugSources)
+            urls = LinkTemplates.OrderUrls(null, [LinkTemplates.Resolve(templates, overrides, appId, source, fields)], null);
+
+        string chosen = urls.Count > 0 ? urls[0] : "";
+        foreach (var url in urls)
+        {
+            var (status, body) = await Fetch(http, url, firecrawlKey, cancellationToken);
+            if (status is < 200 or >= 300 || string.IsNullOrEmpty(body) || UsefulSources.IsClientChallenge(body))
+                continue;
+            document.ResolvedUrls[source] = url;
+            return (url, body);
+        }
+
+        return (chosen, null);
+    }
+
+    private static async Task<(int Status, string? Body)> Fetch(HttpClient http, string url, string? firecrawlKey, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+            return (0, null);
+        try
+        {
+            using var response = await http.GetAsync(url, cancellationToken);
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            var status = (int)response.StatusCode;
+            if (status is >= 200 and < 300 && !UsefulSources.IsClientChallenge(body) && !body.Contains("Just a moment", StringComparison.OrdinalIgnoreCase))
+                return (status, body);
+            if (string.IsNullOrWhiteSpace(firecrawlKey))
+                return (status, null);
+            var scraped = await Firecrawl(http, url, firecrawlKey, cancellationToken);
+            return string.IsNullOrEmpty(scraped) ? (status, null) : (200, scraped);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            Logger.Warn($"Useful GET {url}: {ex.Message}");
+            return (0, null);
+        }
+    }
+
+    private static async Task<string?> Firecrawl(HttpClient http, string url, string firecrawlKey, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.firecrawl.dev/v1/scrape")
+            {
+                Content = new StringContent(JsonSerializer.Serialize(new { url, formats = new[] { "html" } }), System.Text.Encoding.UTF8, "application/json")
+            };
+            request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + firecrawlKey);
+            var response = await http.SendAsync(request, cancellationToken);
+            var json = await response.Content.ReadAsStringAsync(cancellationToken);
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.TryGetProperty("data", out var data) && data.TryGetProperty("html", out var html))
+                return html.GetString();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            Logger.Warn($"Firecrawl {url}: {ex.Message}");
+        }
+
+        return null;
     }
 
     private static async Task<string?> GetHtml(HttpClient http, string url, string? firecrawlKey, CancellationToken cancellationToken)

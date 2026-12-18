@@ -1,4 +1,5 @@
 using System.IO;
+using System.Net.Http;
 using AchievementOverlay;
 using Xunit;
 
@@ -61,6 +62,147 @@ public class LinkTemplateTests
             fields);
         Assert.Equal("https://example/custom", url);
     }
+
+    [Fact]
+    public void SlugCandidates_StripTheSubtitleEditionAndArticle()
+    {
+        var beach = SlugCandidates.Hyphenated("DEATH STRANDING 2: ON THE BEACH");
+        Assert.Equal("death-stranding-2-on-the-beach", beach[0]);
+        Assert.Contains("death-stranding-2", beach);
+        Assert.Equal(beach.Distinct(StringComparer.OrdinalIgnoreCase).Count(), beach.Count);
+
+        var underscored = SlugCandidates.Underscored("DEATH STRANDING 2: ON THE BEACH");
+        Assert.Equal("death_stranding_2_on_the_beach", underscored[0]);
+        Assert.Contains("death_stranding_2", underscored);
+
+        var witcher = SlugCandidates.Hyphenated("The Witcher 3: Wild Hunt");
+        Assert.Equal("the-witcher-3-wild-hunt", witcher[0]);
+        Assert.Contains("the-witcher-3", witcher);
+        Assert.Contains("witcher-3", witcher);
+
+        var remaster = SlugCandidates.Hyphenated("The Last of Us Remastered");
+        Assert.Equal("the-last-of-us-remastered", remaster[0]);
+        Assert.Contains("the-last-of-us", remaster);
+        Assert.Contains("last-of-us", remaster);
+
+        var cut = SlugCandidates.Hyphenated("Death Stranding Director's Cut");
+        Assert.Contains("death-stranding", cut);
+        Assert.DoesNotContain("death-stranding-director-s-cut", cut.Skip(1));
+    }
+
+    [Fact]
+    public void OrderUrls_PrefersOverrideThenRememberedThenCandidates()
+    {
+        var generated = new[]
+        {
+            "https://mapgenie.io/death-stranding-2-on-the-beach",
+            "https://mapgenie.io/death-stranding-2"
+        };
+        Assert.Equal(
+            new[] { "https://mapgenie.io/pinned" },
+            LinkTemplates.OrderUrls("https://mapgenie.io/death-stranding-2", generated, " https://mapgenie.io//pinned "));
+        Assert.Equal(
+            new[] { "https://mapgenie.io/death-stranding-2", "https://mapgenie.io/death-stranding-2-on-the-beach" },
+            LinkTemplates.OrderUrls("https://mapgenie.io/death-stranding-2", generated, null));
+    }
+
+    [Fact]
+    public void Defaults_OmitPsnprofiles_AndAnOldLineStillLoads()
+    {
+        Assert.DoesNotContain(LinkTemplates.DefaultLines(), line => line.StartsWith("psnprofiles=", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(LinkTemplates.GuideSources, source => source == LinkTemplates.PsnProfiles);
+        var lines = new[] { "psnprofiles=https://psnprofiles.com/search/guides?q={query}", "mapgenie=https://mapgenie.io/{slug}" };
+        Assert.StartsWith("https://psnprofiles.com/", LinkTemplates.TemplateFor(lines, LinkTemplates.PsnProfiles));
+        var settings = System.Text.Json.JsonSerializer.Deserialize<SettingsData>("""
+            {"linkTemplates":["psnprofiles=https://psnprofiles.com/search/guides?q={query}"],"usefulGameUrls":{"220|mapgenie":"https://mapgenie.io/death-stranding-2"}}
+            """);
+        Assert.NotNull(settings);
+        Assert.Single(settings.LinkTemplates!);
+        Assert.Equal("https://mapgenie.io/death-stranding-2", settings.UsefulGameUrls!["220|mapgenie"]);
+    }
+
+    [Fact]
+    public async Task Collect_RemembersTheSlugThatReturnedAPage_AndOverrideSkipsTheSearch()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "useful-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var fields = new LinkFields("DEATH STRANDING 2: ON THE BEACH", "220", "");
+            var search = new RecordingHandler();
+            var found = await UsefulCollector.CollectAsync(root, "220", fields, null, null, null, search, pause: TimeSpan.Zero);
+            Assert.Contains(search.Urls, url => url.Contains("death-stranding-2-on-the-beach", StringComparison.Ordinal));
+            Assert.Equal("https://mapgenie.io/death-stranding-2", found.ResolvedUrls[LinkTemplates.MapGenie]);
+            Assert.Contains(found.MapGenie, card => card.Title == "Mexico");
+
+            var again = new RecordingHandler();
+            await UsefulCollector.CollectAsync(root, "220", fields, null, null, null, again, pause: TimeSpan.Zero);
+            Assert.DoesNotContain(again.Urls, url => url.Contains("mapgenie.io", StringComparison.OrdinalIgnoreCase) && url.Contains("on-the-beach", StringComparison.Ordinal));
+
+            var pinned = new RecordingHandler();
+            var overrides = new Dictionary<string, string> { ["220|mapgenie"] = "https://maps.example/pinned" };
+            var forced = await UsefulCollector.CollectAsync(root, "220", fields, null, overrides, null, pinned, pause: TimeSpan.Zero);
+            Assert.Contains(pinned.Urls, url => url.Contains("maps.example/pinned", StringComparison.Ordinal));
+            Assert.DoesNotContain(pinned.Urls, url => url.Contains("mapgenie.io", StringComparison.OrdinalIgnoreCase));
+            Assert.Equal("https://maps.example/pinned", forced.ResolvedUrls[LinkTemplates.MapGenie]);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void SourceLogos_DrawForEveryUsefulTile()
+    {
+        Exception? error = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                foreach (var source in LinkTemplates.EditableSources)
+                {
+                    if (SourceLogos.For(source) == null)
+                        throw new InvalidOperationException(source);
+                }
+
+                if (SourceLogos.For(LinkTemplates.PsnProfiles) != null)
+                    throw new InvalidOperationException("psn");
+            }
+            catch (Exception ex)
+            {
+                error = ex;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        if (error != null)
+            throw error;
+    }
+
+    private sealed class RecordingHandler : HttpMessageHandler
+    {
+        public List<string> Urls { get; } = new();
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var url = request.RequestUri?.AbsoluteUri ?? "";
+            Urls.Add(url);
+            if (url.Contains("maps.example/pinned", StringComparison.Ordinal))
+                return Page("""<a class="card game-item" href="/maps/mexico"><h4 class="card-title">Mexico</h4></a>""");
+            if (url.Contains("mapgenie.io/death-stranding-2", StringComparison.Ordinal)
+                && !url.Contains("on-the-beach", StringComparison.Ordinal))
+                return Page("""<a class="card game-item" href="/maps/mexico"><h4 class="card-title">Mexico</h4></a>""");
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NotFound)
+            {
+                Content = new StringContent("missing")
+            });
+        }
+
+        private static Task<HttpResponseMessage> Page(string html)
+            => Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent(html) });
+    }
 }
 
 public class PlaytimeTests
@@ -71,6 +213,17 @@ public class PlaytimeTests
         Assert.Equal("0:07:32", PlaytimeFile.Format(452));
         Assert.Equal("12:05:33", PlaytimeFile.Format(12 * 3600 + 5 * 60 + 33));
         Assert.Equal("0:42:10", PlaytimeFile.Format(42 * 60 + 10));
+    }
+
+    [Fact]
+    public void HeaderLabel_NamesThePlaytimeInTheUiLanguage()
+    {
+        var seconds = 7 * 3600UL + 56 * 60 + 7;
+        UiText.SetLanguage("ru");
+        Assert.Equal("Время в игре: 7:56:07", PlaytimeFile.HeaderLabel(seconds));
+        UiText.SetLanguage("en");
+        Assert.Equal("Playtime: 7:56:07", PlaytimeFile.HeaderLabel(seconds));
+        UiText.SetLanguage("ru");
     }
 
     [Fact]

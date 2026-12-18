@@ -654,8 +654,10 @@ public partial class OverlayPanelWindow : Window
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
         var iconSlot = new Grid { Width = 64, Height = 64, Margin = new Thickness(0, 0, 16, 0) };
-        var icon = new Image { Stretch = Stretch.UniformToFill };
-        if (card.Achievement != null)
+        var icon = new Image { Stretch = card.Kind == "source" ? Stretch.Uniform : Stretch.UniformToFill };
+        if (card.Kind == "source")
+            icon.Source = SourceLogos.For(card.Payload);
+        else if (card.Achievement != null)
         {
             icon.Source = AchievementRowView.LoadIcon(AchievementRowView.ChooseIconPath(card.Achievement));
             icon.Opacity = card.Achievement.Earned || !string.IsNullOrEmpty(card.Achievement.IconGrayPath) ? 1 : 0.45;
@@ -849,7 +851,7 @@ public partial class OverlayPanelWindow : Window
         var parts = new List<string>();
         var seconds = PlaytimeFile.Read(_savesRoots, game.AppId);
         if (seconds != null)
-            parts.Add(PlaytimeFile.Format(seconds.Value));
+            parts.Add(PlaytimeFile.HeaderLabel(seconds.Value));
         var hltb = UsefulStore.Load(_usefulRoot, game.AppId).Hltb;
         if (hltb != null)
             parts.Add(hltb.Compact());
@@ -860,20 +862,20 @@ public partial class OverlayPanelWindow : Window
     {
         if (_nav.Useful == UsefulTab.Maps)
         {
-            return new List<OverlayCard>
+            return LinkTemplates.MapSources.Select(source => new OverlayCard
             {
-                new() { Title = "MapGenie", Kind = "source", Payload = LinkTemplates.MapGenie },
-                new() { Title = "MapMaster", Kind = "source", Payload = LinkTemplates.MapMaster }
-            };
+                Title = SourceTitle(source),
+                Kind = "source",
+                Payload = source
+            }).ToList();
         }
 
-        return new List<OverlayCard>
+        return LinkTemplates.GuideSources.Select(source => new OverlayCard
         {
-            new() { Title = "PowerPyx", Kind = "source", Payload = LinkTemplates.PowerPyx },
-            new() { Title = "PSNProfiles", Kind = "source", Payload = LinkTemplates.PsnProfiles },
-            new() { Title = "Playground", Kind = "source", Payload = LinkTemplates.Playground },
-            new() { Title = "StopGame", Kind = "source", Payload = LinkTemplates.StopGame }
-        };
+            Title = SourceTitle(source),
+            Kind = "source",
+            Payload = source
+        }).ToList();
     }
 
     private void RenderUseful(GameAchievementList game)
@@ -985,6 +987,16 @@ public partial class OverlayPanelWindow : Window
             Kind = "game",
             Game = item
         }).ToList();
+
+    private static string SourceTitle(string source) => source switch
+    {
+        LinkTemplates.MapGenie => "MapGenie",
+        LinkTemplates.MapMaster => "MapMaster",
+        LinkTemplates.PowerPyx => "PowerPyx",
+        LinkTemplates.StopGame => "StopGame",
+        LinkTemplates.Playground => "Playground",
+        _ => source
+    };
 
     private static bool GameHasTips(GameAchievementList game)
     {

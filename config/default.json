@@ -13,7 +13,6 @@
     "mapgenie=https://mapgenie.io/{slug}",
     "mapmaster=https://mapmaster.io/games/{slug}",
     "powerpyx=https://www.powerpyx.com/?s={query}",
-    "psnprofiles=https://psnprofiles.com/search/guides?q={query}",
     "playground=https://www.playground.ru/{slug_underscore}/guide",
     "stopgame=https://stopgame.ru/game/{slug_underscore}/solutions"
   ],

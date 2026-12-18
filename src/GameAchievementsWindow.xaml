@@ -62,6 +62,9 @@
                     <TextBox x:Name="StrategeUrlBox" Height="28" VerticalContentAlignment="Center" />
                 </StackPanel>
             </DockPanel>
+            <Expander x:Name="UsefulLinksExpander" Margin="0,8,0,0" IsExpanded="False" Visibility="Collapsed">
+                <StackPanel x:Name="UsefulLinksPanel" Margin="0,8,0,0" />
+            </Expander>
             </StackPanel>
         </Border>
 
