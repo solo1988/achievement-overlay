@@ -173,8 +173,7 @@ public sealed class OverlayController : IDisposable
         if (inGame && _config.PauseGameOnPanel)
             backdrop = CaptureBackdrop();
 
-        var filterName = _config.PanelDefaultFilter == "Remember" ? _config.PanelLastFilter : _config.PanelDefaultFilter;
-        var filter = Enum.TryParse<PanelFilter>(filterName, out var parsed) ? parsed : PanelFilter.NotObtained;
+        var filter = PanelNavigator.OpeningFilter(_config.PanelDefaultFilter, _config.PanelLastFilter);
         var window = new OverlayPanelWindow(
             games,
             foreground,
@@ -184,7 +183,10 @@ public sealed class OverlayController : IDisposable
             _config.PanelUiScale,
             filter,
             Path.Combine(AppContext.BaseDirectory, "useful"),
-            _config.GseSavesPaths);
+            _config.GseSavesPaths,
+            _config.LinkTemplates,
+            _config.UsefulGameUrls,
+            _config.FirecrawlApiKey);
         if (backdrop != null)
             window.SetBackdrop(backdrop);
         window.Dismissed += () =>

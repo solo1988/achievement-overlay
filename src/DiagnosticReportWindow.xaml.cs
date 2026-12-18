@@ -108,7 +108,7 @@ public sealed partial class DiagnosticReportWindow : Window
         }
         else
         {
-            Pane.Text = "No games found. Add a game, or run one once so its GSE Saves folder appears, then try again.";
+            Pane.Text = UiText.T("No games found. Add a game, or run one once so its GSE Saves folder appears, then try again.");
             ShowSection(_sections[0]);
         }
     }
@@ -181,7 +181,7 @@ public sealed partial class DiagnosticReportWindow : Window
         {
             var node = Slice(report, section.Keys);
             section.Pane = node == null
-                ? "Could not build the report — see overlay.log."
+                ? UiText.T("Could not build the report — see overlay.log.")
                 : node.ToJsonString(DiagnosticReport.ReportJson).ReplaceLineEndings();
             section.Description = Describe(section.Title, section.Included, node);
 
@@ -282,7 +282,7 @@ public sealed partial class DiagnosticReportWindow : Window
         catch (Exception ex)
         {
             Logger.Warn($"Could not copy the diagnostic report: {ex.Message}");
-            FooterStatus.Text = "Could not copy — another program is holding the clipboard.";
+            FooterStatus.Text = UiText.T("Could not copy — another program is holding the clipboard.");
         }
     }
 

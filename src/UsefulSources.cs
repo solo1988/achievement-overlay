@@ -290,6 +290,25 @@ public static class UsefulSources
         return raw > 1000 ? raw / 3600.0 : raw;
     }
 
+    public static IReadOnlyList<GuideCard> ParseGuideLinks(string html, string source, string host)
+    {
+        var list = new List<GuideCard>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (Match match in Regex.Matches(html ?? "", @"href=""([^""]+)""", RegexOptions.IgnoreCase))
+        {
+            var href = WebUtility.HtmlDecode(match.Groups[1].Value);
+            if (!href.Contains(host, StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (!href.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+                href = "https://" + host.TrimEnd('/') + (href.StartsWith('/') ? href : "/" + href);
+            if (!seen.Add(href))
+                continue;
+            list.Add(new GuideCard { Title = href, Url = href, Source = source });
+        }
+
+        return list;
+    }
+
     public static bool MentionsGame(string title, string gameName)
     {
         if (string.IsNullOrWhiteSpace(gameName))

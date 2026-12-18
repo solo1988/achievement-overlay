@@ -43,15 +43,15 @@ public sealed class AddGameForm : Form, IConfigProgress
     private readonly TextBox _apiKeyBox = new() { BorderStyle = BorderStyle.FixedSingle, UseSystemPasswordChar = true };
     private readonly TextBox _firecrawlBox = new() { BorderStyle = BorderStyle.FixedSingle };
     private readonly TextBox _gbePathBox = new() { BorderStyle = BorderStyle.FixedSingle };
-    private readonly CheckBox _backupCheck = new() { Text = "Back up the original Steam library (recommended)", Checked = true, AutoSize = true, Margin = new Padding(0, 14, 0, 6) };
-    private readonly CheckBox _downloadGbeCheck = new() { Text = "Download the latest GBE release", Checked = true, AutoSize = true, Margin = new Padding(0, 4, 0, 2) };
+    private readonly CheckBox _backupCheck = new() { Text = UiText.T("Back up the original Steam library (recommended)"), Checked = true, AutoSize = true, Margin = new Padding(0, 14, 0, 6) };
+    private readonly CheckBox _downloadGbeCheck = new() { Text = UiText.T("Download the latest GBE release"), Checked = true, AutoSize = true, Margin = new Padding(0, 4, 0, 2) };
     private readonly Label _advancedToggle = new() { AutoSize = true, Cursor = Cursors.Hand, Font = new Font(SystemFonts.DefaultFont, FontStyle.Bold), Margin = new Padding(0, 10, 0, 2) };
     private readonly List<Control> _advancedControls = new();
     private bool _advancedExpanded;
     private readonly Label _folderStatus = new() { AutoSize = true, ForeColor = Color.Firebrick, MaximumSize = new Size(HelpWidth, 0), Margin = new Padding(0, 6, 0, 0) };
     private readonly Label _appIdNote = new() { AutoSize = true, MaximumSize = new Size(HelpWidth, 0), ForeColor = Color.DarkGoldenrod, Margin = new Padding(0, 0, 0, 6) };
-    private readonly Label _summaryGameKey = new() { Text = "Game folder:", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, 12, 2) };
-    private readonly Label _summaryAppIdKey = new() { Text = "Steam AppID:", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, 12, 0) };
+    private readonly Label _summaryGameKey = new() { Text = UiText.T("Game folder:"), AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, 12, 2) };
+    private readonly Label _summaryAppIdKey = new() { Text = UiText.T("Steam AppID:"), AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, 12, 0) };
     private readonly Label _summaryGameValue = new() { AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, 0, 2) };
     private readonly Label _summaryAppIdValue = new() { AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0) };
     private Label _hiddenInfo = null!;
@@ -79,7 +79,7 @@ public sealed class AddGameForm : Form, IConfigProgress
     };
 
     // Navigation
-    private readonly Button _backButton = new() { Text = "Back", AutoSize = true };
+    private readonly Button _backButton = new() { Text = UiText.T("Back"), AutoSize = true };
     private readonly Button _nextButton = new() { Text = UiText.T("Next"), AutoSize = true };
     private readonly Button _closeButton = new() { Text = UiText.T("Cancel"), AutoSize = true };
 
@@ -147,7 +147,7 @@ public sealed class AddGameForm : Form, IConfigProgress
         _advancedExpanded = expanded;
         foreach (var c in _advancedControls)
             c.Visible = expanded;
-        _advancedToggle.Text = (expanded ? "▾" : "▸") + " Advanced options";
+        _advancedToggle.Text = (expanded ? "▾" : "▸") + " " + UiText.T("Advanced options");
         if (expanded)
             UpdateGbeDownloadState();
         FitToActivePage();
@@ -317,7 +317,7 @@ public sealed class AddGameForm : Form, IConfigProgress
                 _stepsHost.Controls.Add(_stepsTable);
                 g.Controls.Add(_stepsHost);
 
-                g.Controls.Add(new Label { Text = "Details", AutoSize = true, ForeColor = SystemColors.GrayText, Margin = new Padding(0, 6, 0, 2) });
+                g.Controls.Add(new Label { Text = UiText.T("Details"), AutoSize = true, ForeColor = SystemColors.GrayText, Margin = new Padding(0, 6, 0, 2) });
                 _logBox.Margin = new Padding(0, 0, 0, 0);
                 g.Controls.Add(_logBox);
             });
@@ -375,7 +375,7 @@ public sealed class AddGameForm : Form, IConfigProgress
 
     private Button MakeBrowseButton(TextBox target)
     {
-        var button = DialogControls.MakeBrowseButton(_toolTip, "Browse for folder", () => PickFolder(target));
+        var button = DialogControls.MakeBrowseButton(_toolTip, UiText.T("Browse for folder"), () => PickFolder(target));
         _browseButtons.Add(button);
         return button;
     }
@@ -654,14 +654,14 @@ public sealed class AddGameForm : Form, IConfigProgress
         if (string.IsNullOrWhiteSpace(gameDir) || !Directory.Exists(gameDir))
         {
             _folderStatus.ForeColor = Color.Firebrick;
-            _folderStatus.Text = "Choose a valid game folder.";
+            _folderStatus.Text = UiText.T("Choose a valid game folder.");
             FitToActivePage();
             return;
         }
 
         SetNav(false);
         _folderStatus.ForeColor = SystemColors.GrayText;
-        _folderStatus.Text = "Detecting…";
+        _folderStatus.Text = UiText.T("Detecting…");
         try
         {
             var dlls = await Task.Run(() => DllLocator.FindAll(gameDir));
@@ -669,7 +669,7 @@ public sealed class AddGameForm : Form, IConfigProgress
             if (primary == null)
             {
                 _folderStatus.ForeColor = Color.Firebrick;
-                _folderStatus.Text = "No steam_api64.dll / steam_api.dll found under this folder. Pick the game's install folder. This wizard configures Steam games only — other emulators are tracked automatically once they write to the GSE Saves folder.";
+                _folderStatus.Text = UiText.T("No steam_api64.dll / steam_api.dll found under this folder. Pick the game's install folder. This wizard configures Steam games only — other emulators are tracked automatically once they write to the GSE Saves folder.");
                 FitToActivePage();
                 return;
             }
@@ -815,7 +815,7 @@ public sealed class AddGameForm : Form, IConfigProgress
             ConfigStatus.Success => "✓ Game added. The overlay is now tracking it.",
             ConfigStatus.PartialSuccess => "✓ Game added with warnings (see above). The overlay is now tracking it.",
             ConfigStatus.UserError => "✗ Could not add the game — go back and fix the issue above.",
-            ConfigStatus.DefenderBlocked => "✗ Windows Defender blocked GBE — see the options above.",
+            ConfigStatus.DefenderBlocked => UiText.T("✗ Windows Defender blocked GBE — see the options above."),
             _ => "✗ Failed — see the error above."
         });
 
@@ -831,10 +831,10 @@ public sealed class AddGameForm : Form, IConfigProgress
     {
         var paths = new[] { request.GbeFolder, _gameDir };
         var answer = MessageBox.Show(this,
-            "Add Windows Defender exclusions for these folders so GBE isn't blocked?\r\n\r\n"
+            UiText.T("Add Windows Defender exclusions for these folders so GBE isn't blocked?\r\n\r\n")
             + string.Join("\r\n", paths) + "\r\n\r\n"
-            + "Windows will ask for administrator approval, then adding the game continues automatically.",
-            "Add Defender exclusions?", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+            + UiText.T("Windows will ask for administrator approval, then adding the game continues automatically."),
+            UiText.T("Add Defender exclusions?"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
         if (answer != DialogResult.Yes)
             return;
 
@@ -845,11 +845,11 @@ public sealed class AddGameForm : Form, IConfigProgress
         switch (result)
         {
             case ExclusionResult.Added:
-                Report(ConfigLogLevel.Info, "Defender exclusions added — continuing…");
+                Report(ConfigLogLevel.Info, UiText.T("Defender exclusions added — continuing…"));
                 await StartRunAsync(); // retry automatically (overwrite decision was made up front)
                 break;
             case ExclusionResult.Cancelled:
-                Report(ConfigLogLevel.Warning, "Defender exclusion cancelled — administrator approval was declined.");
+                Report(ConfigLogLevel.Warning, UiText.T("Defender exclusion cancelled — administrator approval was declined."));
                 break;
             default:
                 Report(ConfigLogLevel.Error, "Could not add Defender exclusions automatically. Add them manually in "

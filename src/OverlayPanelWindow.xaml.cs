@@ -49,6 +49,10 @@ public partial class OverlayPanelWindow : Window
     private readonly IReadOnlyList<string> _savesRoots;
     private readonly int _backdropPercent;
     private readonly int _uiScalePercent;
+    private readonly PanelFilter _openingFilter;
+    private readonly IReadOnlyList<string> _linkTemplates;
+    private readonly IReadOnlyDictionary<string, string> _linkOverrides;
+    private readonly string? _firecrawlKey;
 
     public OverlayPanelWindow(
         IReadOnlyList<GameAchievementList> games,
@@ -59,15 +63,22 @@ public partial class OverlayPanelWindow : Window
         int uiScalePercent = 100,
         PanelFilter filter = PanelFilter.NotObtained,
         string? usefulRoot = null,
-        IEnumerable<string>? savesRoots = null)
+        IEnumerable<string>? savesRoots = null,
+        IEnumerable<string>? linkTemplates = null,
+        IReadOnlyDictionary<string, string>? linkOverrides = null,
+        string? firecrawlKey = null)
     {
         _games = AchievementCatalog.SortGames(games);
         _screenshotRoot = screenshotRoot;
         _tipsEnabled = tipsEnabled;
         _backdropPercent = Math.Clamp(backdropPercent, 40, 95);
         _uiScalePercent = Math.Clamp(uiScalePercent, 85, 130);
+        _openingFilter = filter;
         _usefulRoot = string.IsNullOrWhiteSpace(usefulRoot) ? Path.Combine(AppContext.BaseDirectory, "useful") : usefulRoot;
         _savesRoots = savesRoots?.ToList() ?? new List<string>();
+        _linkTemplates = linkTemplates?.ToList() ?? LinkTemplates.DefaultLines().ToList();
+        _linkOverrides = linkOverrides ?? new Dictionary<string, string>();
+        _firecrawlKey = firecrawlKey;
         InitializeComponent();
         Panel.LayoutTransform = new ScaleTransform(_uiScalePercent / 100.0, _uiScalePercent / 100.0);
         var alpha = (byte)Math.Round(_backdropPercent / 100.0 * 255);
@@ -244,7 +255,7 @@ public partial class OverlayPanelWindow : Window
                 _libraryIndex = _nav.Index;
                 _game = card.Game;
                 _fromLibrary = true;
-                _nav = new PanelNav(false, PanelTab.Achievements, 0, 0);
+                _nav = new PanelNav(false, PanelTab.Achievements, 0, 0, _openingFilter);
                 break;
             case "youtube" when card.Payload != null:
                 AchievementLinks.Open(card.Payload);
@@ -875,7 +886,7 @@ public partial class OverlayPanelWindow : Window
         {
             var maps = source == LinkTemplates.MapMaster ? doc.MapMaster : doc.MapGenie;
             if (maps.Count == 0)
-                maps = [new MapCard { Title = card?.Title ?? source, Url = LinkTemplates.Resolve(null, null, game.AppId, source, fields) }];
+                maps = [new MapCard { Title = card?.Title ?? source, Url = LinkTemplates.Resolve(_linkTemplates, _linkOverrides, game.AppId, source, fields) }];
             var grid = new WrapPanel();
             for (var i = 0; i < maps.Count; i++)
             {
@@ -903,7 +914,7 @@ public partial class OverlayPanelWindow : Window
         {
             var guides = doc.Guides.Where(item => string.IsNullOrEmpty(source) || item.Source == source).ToList();
             if (guides.Count == 0 && !string.IsNullOrEmpty(source))
-                guides.Add(new GuideCard { Title = card?.Title ?? source, Url = LinkTemplates.Resolve(null, null, game.AppId, source, fields), Source = source });
+                guides.Add(new GuideCard { Title = card?.Title ?? source, Url = LinkTemplates.Resolve(_linkTemplates, _linkOverrides, game.AppId, source, fields), Source = source });
             foreach (var guide in guides)
             {
                 var text = string.IsNullOrEmpty(guide.Date) ? guide.Title : guide.Title + " — " + guide.Date;
@@ -925,7 +936,7 @@ public partial class OverlayPanelWindow : Window
             args.Handled = true;
             try
             {
-                await UsefulCollector.CollectAsync(_usefulRoot, game.AppId, fields, null, null, null);
+                await UsefulCollector.CollectAsync(_usefulRoot, game.AppId, fields, _linkTemplates, _linkOverrides, _firecrawlKey);
             }
             catch (Exception ex)
             {

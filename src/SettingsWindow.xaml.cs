@@ -136,6 +136,7 @@ public partial class SettingsWindow : Window
         LoadValues(startWithWindows, availableLanguages);
         _loaded = true;
         UiText.SetLanguage(_current.UiLanguage);
+        Loaded += (_, _) => UiText.Apply(this);
         UiText.Apply(this);
         UpdateScaleState();
         UpdateSoundState();
@@ -529,7 +530,7 @@ public partial class SettingsWindow : Window
             _presetSwatches.Add(swatch);
         }
 
-        _customSwatch = NewSwatch("Custom colour");
+        _customSwatch = NewSwatch(UiText.T("Custom colour"));
         _customSwatch.Click += OnPickCustomBackground;
     }
 
@@ -957,9 +958,9 @@ public partial class SettingsWindow : Window
             text.Children.Add(new TextBlock { Text = folders[i], FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis });
             text.Children.Add(new TextBlock { Text = statusText, FontSize = 12, Margin = new Thickness(0, 2, 0, 0), Foreground = (Brush)Resources[brushKey] });
 
-            var change = new Button { Content = "Change", Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(8, 0, 0, 0) };
+            var change = new Button { Content = UiText.T("Change"), Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(8, 0, 0, 0) };
             change.Click += (_, _) => ChangeFolder(folders, index, list, describe);
-            var remove = new Button { Content = "Remove", Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(6, 0, 0, 0) };
+            var remove = new Button { Content = UiText.T("Remove"), Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(6, 0, 0, 0) };
             remove.Click += (_, _) => { folders.RemoveAt(index); RebuildFolderList(list, folders, describe); };
 
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
@@ -994,14 +995,14 @@ public partial class SettingsWindow : Window
     {
         var path = AppConfig.ExpandEnvironmentVariables(raw);
         if (!Directory.Exists(path))
-            return ("drive not connected — kept, skipped for now", "StatusWarn");
+            return (UiText.T("drive not connected — kept, skipped for now"), "StatusWarn");
 
         try
         {
             var count = Directory.EnumerateFiles(path, "steam_appid.txt", AppUtilities.RecursiveScan).Count();
             return count == 0
-                ? ("no games with achievement metadata found", "StatusWarn")
-                : ($"{count} game{(count == 1 ? "" : "s")} with achievement metadata", "StatusGood");
+                ? (UiText.T("no games with achievement metadata found"), "StatusWarn")
+                : (count == 1 ? UiText.T("1 game with achievement metadata") : $"{count} {UiText.T("games with achievement metadata")}", "StatusGood");
         }
         catch (Exception ex)
         {
@@ -1013,7 +1014,7 @@ public partial class SettingsWindow : Window
     {
         var path = AppConfig.ExpandEnvironmentVariables(raw);
         if (!Directory.Exists(path))
-            return ("not found — nothing will be watched here", "StatusWarn");
+            return (UiText.T("not found — nothing will be watched here"), "StatusWarn");
 
         try
         {
@@ -1052,7 +1053,7 @@ public partial class SettingsWindow : Window
     {
         var savesPaths = AppConfig.ParseGamesPaths(string.Join(";", _savesFolders));
         if (savesPaths.Length == 0)
-            return (2, "Add at least one GSE Saves folder — the app has nothing to watch without one, and won't start.");
+            return (2, UiText.T("Add at least one GSE Saves folder — the app has nothing to watch without one, and won't start."));
         if (!savesPaths.Any(Directory.Exists))
             return (2, "None of these GSE Saves folders exist:\r\n\r\n" + string.Join("\r\n", savesPaths));
 
@@ -1062,7 +1063,7 @@ public partial class SettingsWindow : Window
             // value that only resolves after expansion would fail silently at the first unlock.
             var soundPath = SoundPathBox.Text.Trim();
             if (soundPath.Length == 0)
-                return (1, "Choose a sound file, or select the built-in sound.");
+                return (1, UiText.T("Choose a sound file, or select the built-in sound."));
             if (!File.Exists(soundPath))
                 return (1, $"Sound file not found:\r\n\r\n{soundPath}\r\n\r\nSelect the built-in sound to use the default.");
         }
@@ -1072,13 +1073,13 @@ public partial class SettingsWindow : Window
             return (0, clash);
 
         if (!AchievementSync.IsUsableEndpoint(CollectEndpoint()))
-            return (4, "The endpoint has to be an http or https address.");
+            return (4, UiText.T("The endpoint has to be an http or https address."));
 
         if (!TryWholeNumber(UserIdBox.Text, out _))
-            return (4, "User ID has to be a whole number.");
+            return (4, UiText.T("User ID has to be a whole number."));
 
         if (!TryWholeNumber(OffsetBox.Text, out _))
-            return (4, "Time offset has to be a whole number of hours. 3 is the usual value.");
+            return (4, UiText.T("Time offset has to be a whole number of hours. 3 is the usual value."));
 
         return null;
     }

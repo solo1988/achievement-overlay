@@ -8,7 +8,7 @@
   "panelDefaultFilter": "NotObtained",
   "panelLastFilter": "NotObtained",
   "linkTemplates": [
-    "youtube=https://www.youtube.com/results?search_query={query}",
+    "youtube=https://www.youtube.com/results?search_query={game}%20{achievement}%20achievement",
     "steam=https://steamcommunity.com/app/{appid}/guides/",
     "mapgenie=https://mapgenie.io/{slug}",
     "mapmaster=https://mapmaster.io/games/{slug}",

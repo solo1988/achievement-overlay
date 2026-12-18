@@ -109,7 +109,13 @@ public sealed class AchievementRowView : INotifyPropertyChanged
     private static int CountTips(IReadOnlyList<StrategeTip> tips)
         => tips.Sum(tip => 1 + CountTips(tip.Replies));
 
-    public static AchievementRowView From(AchievementRow row, string gameName, string appId, string? screenshotRoot = null)
+    public static AchievementRowView From(
+        AchievementRow row,
+        string gameName,
+        string appId,
+        string? screenshotRoot = null,
+        IEnumerable<string>? linkTemplates = null,
+        IReadOnlyDictionary<string, string>? linkOverrides = null)
     {
         var detail = AchievementCatalog.FormatDetail(row);
         var name = string.IsNullOrEmpty(row.DisplayName) ? row.ApiName : row.DisplayName;
@@ -138,7 +144,10 @@ public sealed class AchievementRowView : INotifyPropertyChanged
             // configured language, and a Russian title searches for the wrong videos.
             YouTubeUrl = AchievementLinks.YouTube(
                 string.IsNullOrWhiteSpace(gameName) ? appId : gameName,
-                string.IsNullOrWhiteSpace(row.EnglishName) ? row.ApiName : row.EnglishName),
+                string.IsNullOrWhiteSpace(row.EnglishName) ? row.ApiName : row.EnglishName,
+                linkTemplates,
+                linkOverrides,
+                appId),
             ApiName = row.ApiName,
             EnglishName = string.IsNullOrWhiteSpace(row.EnglishName) ? row.ApiName : row.EnglishName,
             ScreenshotPath = shot,

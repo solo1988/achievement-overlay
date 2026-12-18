@@ -219,7 +219,16 @@ public static class PanelNavigator
         return (PanelTab)next;
     }
 
-    /// <summary>Неполученные, then Полученные, then Все. The panel opens on the first.</summary>
+    /// <summary>
+    /// The filter the panel should open on. <c>Remember</c> uses the last filter the user left on.
+    /// </summary>
+    public static PanelFilter OpeningFilter(string? mode, string? last)
+    {
+        var name = string.Equals(mode, "Remember", StringComparison.OrdinalIgnoreCase) ? last : mode;
+        return Enum.TryParse<PanelFilter>(name, ignoreCase: true, out var filter) ? filter : PanelFilter.NotObtained;
+    }
+
+    /// <summary>Неполученные, then Полученные, then Все. The panel opens on the first unless settings say otherwise.</summary>
     public static readonly PanelFilter[] FilterOrder = [PanelFilter.NotObtained, PanelFilter.Obtained, PanelFilter.All];
 
     public static PanelFilter CycleFilter(PanelFilter filter, int delta)

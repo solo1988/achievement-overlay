@@ -563,9 +563,9 @@ public sealed class TrayApplicationContext : ApplicationContext
         if (!changed.ContainsKey(property) || string.IsNullOrWhiteSpace(shortcut) || hotkey == null || hotkey.IsRegistered)
             return;
 
+        var pattern = UiText.T("'{shortcut}' is already in use by another application, so it won't open {what}.\r\n\r\nPick a different combination in Settings, or use the tray menu.");
         MessageBox.Show(
-            $"'{shortcut}' is already in use by another application, so it won't open {what}.\r\n\r\n"
-            + "Pick a different combination in Settings, or use the tray menu.",
+            pattern.Replace("{shortcut}", shortcut).Replace("{what}", what),
             "Achievement Overlay", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
@@ -706,7 +706,9 @@ public sealed class TrayApplicationContext : ApplicationContext
                 _config.GameAchievementsShortcut,
                 _config.StrategeGameUrl,
                 _config.SetStrategeGameUrl,
-                _config.ScreenshotDirectory);
+                _config.ScreenshotDirectory,
+                _config.LinkTemplates,
+                _config.UsefulGameUrls);
             window.PlaceOver(AppUtilities.GetForegroundWindowRect());
             window.Closed += (_, _) =>
             {
@@ -770,7 +772,7 @@ public sealed class TrayApplicationContext : ApplicationContext
                 AchievementLibrary.Load(_gameCache.GetAll(), _config.GseSavesPaths, _config.Language, AchievementSchemaCache.Default),
                 _gameNames.Snapshot());
             Logger.Info($"All games: {games.Count} game(s)");
-            var window = new AllGamesWindow(games, _config.AllGamesShortcut, _config.StrategeGameUrl, _config.SetStrategeGameUrl, _config.ScreenshotDirectory);
+            var window = new AllGamesWindow(games, _config.AllGamesShortcut, _config.StrategeGameUrl, _config.SetStrategeGameUrl, _config.ScreenshotDirectory, _config.LinkTemplates, _config.UsefulGameUrls);
             window.Closed += (_, _) =>
             {
                 if (ReferenceEquals(_allGamesWindow, window))
@@ -828,7 +830,7 @@ public sealed class TrayApplicationContext : ApplicationContext
         catch (Exception ex)
         {
             Logger.Error($"Failed to set Start with Windows: {ex.Message}");
-            MessageBox.Show($"Could not change the Windows startup entry:\r\n\r\n{ex.Message}",
+            MessageBox.Show($"{UiText.T("Could not change the Windows startup entry:")}\r\n\r\n{ex.Message}",
                 "Achievement Overlay", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }

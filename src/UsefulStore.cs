@@ -93,17 +93,33 @@ public static class UsefulCollector
         var stop = await GetHtml(http, Url(LinkTemplates.StopGame), firecrawlKey, cancellationToken);
         if (stop != null)
             guides.AddRange(UsefulSources.ParseStopGame(stop));
-        guides.Insert(0, new GuideCard { Title = "PSNProfiles", Url = Url(LinkTemplates.PsnProfiles), Source = LinkTemplates.PsnProfiles });
-        guides.Insert(1, new GuideCard { Title = "Playground", Url = Url(LinkTemplates.Playground), Source = LinkTemplates.Playground });
-        var walkthrough = Url(LinkTemplates.Playground);
-        if (walkthrough.Length > 0)
-            guides.Insert(2, new GuideCard { Title = "Playground — прохождение", Url = walkthrough.TrimEnd('/') + "/walkthrough", Source = LinkTemplates.Playground });
+
+        var psnUrl = Url(LinkTemplates.PsnProfiles);
+        var psnHtml = await GetHtml(http, psnUrl, firecrawlKey, cancellationToken);
+        var psn = new List<GuideCard> { new() { Title = "PSNProfiles", Url = psnUrl, Source = LinkTemplates.PsnProfiles } };
+        if (psnHtml != null)
+            psn.AddRange(UsefulSources.ParseGuideLinks(psnHtml, LinkTemplates.PsnProfiles, "psnprofiles.com"));
+        await Task.Delay(Gap, cancellationToken);
+
+        var playUrl = Url(LinkTemplates.Playground);
+        var playHtml = await GetHtml(http, playUrl, firecrawlKey, cancellationToken);
+        var play = new List<GuideCard>
+        {
+            new() { Title = "Playground", Url = playUrl, Source = LinkTemplates.Playground }
+        };
+        if (playUrl.TrimEnd('/').EndsWith("/guide", StringComparison.OrdinalIgnoreCase))
+            play.Add(new GuideCard { Title = "Playground — прохождение", Url = playUrl.TrimEnd('/') + "/walkthrough", Source = LinkTemplates.Playground });
+        if (playHtml != null)
+            play.AddRange(UsefulSources.ParseGuideLinks(playHtml, LinkTemplates.Playground, "playground.ru"));
+
+        guides.InsertRange(0, psn);
+        guides.InsertRange(psn.Count, play);
         document.Guides = guides;
 
         if (document.Hltb == null)
         {
             await Task.Delay(Gap, cancellationToken);
-            document.Hltb = await TryHltb(http, fields.Game, cancellationToken);
+            document.Hltb = await TryHltb(http, fields.Game, firecrawlKey, cancellationToken);
         }
 
         await CacheImages(http, root, appId, document, cancellationToken);
@@ -138,12 +154,12 @@ public static class UsefulCollector
         }
     }
 
-    private static async Task<HltbTimes?> TryHltb(HttpClient http, string game, CancellationToken cancellationToken)
+    private static async Task<HltbTimes?> TryHltb(HttpClient http, string game, string? firecrawlKey, CancellationToken cancellationToken)
     {
         try
         {
-            var init = await http.GetStringAsync("https://howlongtobeat.com/api/search/site/init", cancellationToken);
-            if (UsefulSources.IsClientChallenge(init))
+            var init = await GetHtml(http, "https://howlongtobeat.com/api/search/site/init", firecrawlKey, cancellationToken);
+            if (string.IsNullOrEmpty(init) || UsefulSources.IsClientChallenge(init))
                 return null;
             var (token, key, value) = UsefulSources.ParseHltbInit(init);
             var body = JsonSerializer.Serialize(new Dictionary<string, object>
@@ -164,7 +180,11 @@ public static class UsefulCollector
             var response = await http.SendAsync(request, cancellationToken);
             var json = await response.Content.ReadAsStringAsync(cancellationToken);
             if (UsefulSources.IsClientChallenge(json))
-                return null;
+            {
+                var scraped = await GetHtml(http, "https://howlongtobeat.com/?q=" + Uri.EscapeDataString(game), firecrawlKey, cancellationToken);
+                return string.IsNullOrEmpty(scraped) ? null : UsefulSources.ParseHltb(scraped, game);
+            }
+
             return UsefulSources.ParseHltb(json, game);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)

@@ -26,7 +26,7 @@ public static class LinkTemplates
 
     public static readonly IReadOnlyList<(string Id, string Template)> Defaults =
     [
-        (YouTube, "https://www.youtube.com/results?search_query={query}"),
+        (YouTube, "https://www.youtube.com/results?search_query={game}%20{achievement}%20achievement"),
         (SteamGuides, "https://steamcommunity.com/app/{appid}/guides/"),
         (MapGenie, "https://mapgenie.io/{slug}"),
         (MapMaster, "https://mapmaster.io/games/{slug}"),

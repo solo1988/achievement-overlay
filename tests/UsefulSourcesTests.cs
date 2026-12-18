@@ -23,6 +23,33 @@ public class LinkTemplateTests
     }
 
     [Fact]
+    public void YouTubeAndSteamGuides_UseSavedTemplatesAndOverrides()
+    {
+        var templates = new[]
+        {
+            "youtube=https://videos.example/search?q={game}%20{achievement}",
+            "steam=https://guides.example/{appid}"
+        };
+        var overrides = new Dictionary<string, string> { ["220|youtube"] = "https://videos.example/half-life" };
+
+        Assert.Equal("https://videos.example/half-life", AchievementLinks.YouTube("Half-Life 2", "City 17", templates, overrides, "220"));
+        Assert.Equal(
+            "https://videos.example/search?q=Half-Life%202%20City%2017",
+            AchievementLinks.YouTube("Half-Life 2", "City 17", templates, overrides, "10"));
+        Assert.Equal("https://guides.example/220", AchievementLinks.SteamGuides("220", templates, overrides));
+        Assert.Contains("achievement", AchievementLinks.YouTube("Half-Life 2", "City 17"));
+    }
+
+    [Fact]
+    public void OpeningFilter_RemembersTheLastChoice()
+    {
+        Assert.Equal(PanelFilter.Obtained, PanelNavigator.OpeningFilter("Obtained", "All"));
+        Assert.Equal(PanelFilter.All, PanelNavigator.OpeningFilter("Remember", "All"));
+        Assert.Equal(PanelFilter.NotObtained, PanelNavigator.OpeningFilter("Remember", "nope"));
+        Assert.Equal(PanelFilter.NotObtained, PanelNavigator.OpeningFilter(null, null));
+    }
+
+    [Fact]
     public void Resolve_PrefersThePerGameOverride()
     {
         var fields = new LinkFields("Game", "10", "");
@@ -160,6 +187,43 @@ public class UsefulParserTests
 
 public class UiTextTests
 {
+    [Fact]
+    public void Apply_TranslatesButtonsAndRestoresEnglish()
+    {
+        Exception? error = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                UiText.SetLanguage("ru");
+                var button = new System.Windows.Controls.Button { Content = "Save" };
+                var check = new System.Windows.Controls.CheckBox { Content = "Start with Windows" };
+                var panel = new System.Windows.Controls.StackPanel();
+                panel.Children.Add(button);
+                panel.Children.Add(check);
+                UiText.Apply(panel);
+                if (!string.Equals(button.Content as string, "Сохранить", StringComparison.Ordinal))
+                    throw new InvalidOperationException(button.Content as string);
+                if (!string.Equals(check.Content as string, "Запускать с Windows", StringComparison.Ordinal))
+                    throw new InvalidOperationException(check.Content as string);
+                UiText.SetLanguage("en");
+                UiText.Apply(panel);
+                if (!string.Equals(button.Content as string, "Save", StringComparison.Ordinal))
+                    throw new InvalidOperationException(button.Content as string);
+                UiText.SetLanguage("ru");
+            }
+            catch (Exception ex)
+            {
+                error = ex;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        if (error != null)
+            throw error;
+    }
+
     [Fact]
     public void RussianIsTheDefault_AndEnglishRoundTrips()
     {
