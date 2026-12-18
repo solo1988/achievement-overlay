@@ -46,7 +46,10 @@
                         <ProgressBar x:Name="Progress" Height="6" Minimum="0" Maximum="1" Foreground="#F5F5F5" Background="#33FFFFFF" />
                     </StackPanel>
                 </Grid>
-                <StackPanel x:Name="Tabs" Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,14" />
+                <StackPanel Grid.Row="1" Margin="0,0,0,14">
+                    <StackPanel x:Name="TopTabs" Orientation="Horizontal" Margin="0,0,0,8" />
+                    <StackPanel x:Name="Tabs" Orientation="Horizontal" />
+                </StackPanel>
                 <Grid Grid.Row="2">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />

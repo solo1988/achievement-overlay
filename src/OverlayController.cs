@@ -14,6 +14,7 @@ public sealed class OverlayController : IDisposable
     private readonly Func<string?> _foregroundApp;
     private readonly ComboDetector _combo = new();
     private readonly StickRepeater _stick = new();
+    private readonly StickRepeater _rightStick = new();
     private readonly GameFreezeLedger _freeze = new();
     private readonly string _freezeFile;
     private XInputPoller? _poller;
@@ -119,11 +120,14 @@ public sealed class OverlayController : IDisposable
         var stick = _stick.Tick(state.StickX, state.StickY, now);
         if (stick != null)
             commands.Add(stick.Value);
+        var rightStick = _rightStick.Tick(state.RightStickX, state.RightStickY, now);
+        if (rightStick != null)
+            commands.Add(rightStick.Value);
         var left = state.LeftTrigger > 80;
         var right = state.RightTrigger > 80;
         if ((left || right) && now >= _triggerNextMs)
         {
-            commands.Add(right ? PanelCommand.ScrollDown : PanelCommand.ScrollUp);
+            commands.Add(right ? PanelCommand.NextSection : PanelCommand.PreviousSection);
             _triggerNextMs = now + 180;
         }
         else if (!left && !right)
@@ -169,10 +173,26 @@ public sealed class OverlayController : IDisposable
         if (inGame && _config.PauseGameOnPanel)
             backdrop = CaptureBackdrop();
 
-        var window = new OverlayPanelWindow(games, foreground, _config.ScreenshotDirectory, _config.LoadStrategeTips);
+        var filterName = _config.PanelDefaultFilter == "Remember" ? _config.PanelLastFilter : _config.PanelDefaultFilter;
+        var filter = Enum.TryParse<PanelFilter>(filterName, out var parsed) ? parsed : PanelFilter.NotObtained;
+        var window = new OverlayPanelWindow(
+            games,
+            foreground,
+            _config.ScreenshotDirectory,
+            _config.LoadStrategeTips,
+            _config.PanelBackdropOpacity,
+            _config.PanelUiScale,
+            filter,
+            Path.Combine(AppContext.BaseDirectory, "useful"),
+            _config.GseSavesPaths);
         if (backdrop != null)
             window.SetBackdrop(backdrop);
-        window.Dismissed += () => Close("back");
+        window.Dismissed += () =>
+        {
+            if (_config.PanelDefaultFilter == "Remember")
+                _config.UpdateConfigValue(nameof(SettingsData.PanelLastFilter), window.CurrentFilter.ToString());
+            Close("back");
+        };
         window.Closed += (_, _) =>
         {
             if (ReferenceEquals(_window, window))

@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <PackageReference Include="SharpCompress" Version="0.*" />
+    <PackageReference Include="SkiaSharp" Version="3.116.*" />
   </ItemGroup>
 
   <ItemGroup>

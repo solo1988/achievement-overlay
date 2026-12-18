@@ -142,6 +142,7 @@ public sealed class TrayApplicationContext : ApplicationContext
         _activeIcon = AppUtilities.LoadOrCreateIcon(false);
         _pausedIcon = AppUtilities.LoadOrCreateIcon(true);
 
+        UiText.SetLanguage(_config.UiLanguage);
         _pauseItem = new ToolStripMenuItem("Pause notifications")
         {
             CheckOnClick = true,
@@ -154,13 +155,13 @@ public sealed class TrayApplicationContext : ApplicationContext
             Logger.Info($"Notifications paused: {_pauseItem.Checked}");
         };
 
-        _recentItem = new ToolStripMenuItem("Show recent achievements");
+        _recentItem = new ToolStripMenuItem(UiText.T("Show recent achievements"));
         _recentItem.Click += (_, _) => _recentDisplay.Toggle();
 
-        _gameItem = new ToolStripMenuItem("Current game achievements");
+        _gameItem = new ToolStripMenuItem(UiText.T("Current game achievements"));
         _gameItem.Click += (_, _) => ToggleGameAchievements();
 
-        _allGamesItem = new ToolStripMenuItem("All games");
+        _allGamesItem = new ToolStripMenuItem(UiText.T("All games"));
         _allGamesItem.Click += (_, _) => ToggleAllGames();
 
         _panel = new OverlayController(
@@ -169,16 +170,16 @@ public sealed class TrayApplicationContext : ApplicationContext
             () => RunningGame.MatchInstall(AppUtilities.GetForegroundProcessPath(), KnownInstalls()));
         RebuildHotkeys();
 
-        var addGameItem = new ToolStripMenuItem("Add game…");
+        var addGameItem = new ToolStripMenuItem(UiText.T("Add game…"));
         addGameItem.Click += (_, _) => OpenAddGameDialog();
 
-        var settingsItem = new ToolStripMenuItem("Settings…");
+        var settingsItem = new ToolStripMenuItem(UiText.T("Settings…"));
         settingsItem.Click += (_, _) => OpenSettingsDialog();
 
-        var reportItem = new ToolStripMenuItem("Report a problem…");
+        var reportItem = new ToolStripMenuItem(UiText.T("Report a problem…"));
         reportItem.Click += (_, _) => OpenDiagnosticReport();
 
-        var openConfigItem = new ToolStripMenuItem("Open config/logs location");
+        var openConfigItem = new ToolStripMenuItem(UiText.T("Open config/logs location"));
         openConfigItem.Click += (_, _) =>
         {
             if (File.Exists(AppConfig.ConfigFilePath))
@@ -187,7 +188,8 @@ public sealed class TrayApplicationContext : ApplicationContext
                 Process.Start("explorer.exe", AppContext.BaseDirectory);
         };
 
-        var exitItem = new ToolStripMenuItem("Exit");
+        var exitItem = new ToolStripMenuItem(UiText.T("Exit"));
+        _pauseItem.Text = UiText.T("Pause notifications");
         exitItem.Click += (_, _) => ExitApplication();
 
         _trayIcon = new NotifyIcon

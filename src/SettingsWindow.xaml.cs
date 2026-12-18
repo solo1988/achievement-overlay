@@ -135,6 +135,8 @@ public partial class SettingsWindow : Window
         DialogChrome.LoadWindowIcon(this);
         LoadValues(startWithWindows, availableLanguages);
         _loaded = true;
+        UiText.SetLanguage(_current.UiLanguage);
+        UiText.Apply(this);
         UpdateScaleState();
         UpdateSoundState();
         UpdateBackgroundState();
@@ -217,6 +219,23 @@ public partial class SettingsWindow : Window
         PanelShortcutBox.Text = _current.PanelShortcut ?? "";
         PauseGameToggle.IsChecked = _current.PauseGameOnPanel;
         PauseExclusionsBox.Text = _current.PauseExclusions ?? "";
+        UiLanguageBox.Items.Add("Русский");
+        UiLanguageBox.Items.Add("English");
+        UiLanguageBox.SelectedIndex = string.Equals(_current.UiLanguage, "en", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+        BackdropSlider.Value = _current.PanelBackdropOpacity is < 40 or > 95 ? 76 : _current.PanelBackdropOpacity;
+        PanelScaleSlider.Value = _current.PanelUiScale is < 85 or > 130 ? 100 : _current.PanelUiScale;
+        PanelFilterBox.Items.Add("Неполученные");
+        PanelFilterBox.Items.Add("Полученные");
+        PanelFilterBox.Items.Add("Все");
+        PanelFilterBox.Items.Add("Запоминать последний");
+        PanelFilterBox.SelectedIndex = _current.PanelDefaultFilter switch
+        {
+            "Obtained" => 1,
+            "All" => 2,
+            "Remember" => 3,
+            _ => 0
+        };
+        LinkTemplatesBox.Text = string.Join(Environment.NewLine, _current.LinkTemplates ?? LinkTemplates.DefaultLines());
         FillStrategeSources();
 
         SteamKeyMasked.Password = _current.SteamWebApiKey ?? "";
@@ -225,6 +244,26 @@ public partial class SettingsWindow : Window
 
         RebuildFolderList(GameFoldersList, _gameFolders, DescribeGameFolder);
         RebuildFolderList(SavesFoldersList, _savesFolders, DescribeSavesFolder);
+    }
+
+    private void OnUiLanguageChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_loaded || UiLanguageBox.SelectedIndex < 0)
+            return;
+        UiText.SetLanguage(UiLanguageBox.SelectedIndex == 1 ? "en" : "ru");
+        UiText.Apply(this);
+    }
+
+    private void OnBackdropChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (BackdropValue != null)
+            BackdropValue.Text = $"{(int)e.NewValue}%";
+    }
+
+    private void OnPanelScaleChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (PanelScaleValue != null)
+            PanelScaleValue.Text = $"{(int)e.NewValue}%";
     }
 
     private SettingsData Collect() => new()
@@ -252,6 +291,19 @@ public partial class SettingsWindow : Window
         PanelShortcut = PanelShortcutBox.Text.Trim(),
         PauseGameOnPanel = PauseGameToggle.IsChecked == true,
         PauseExclusions = PauseExclusionsBox.Text.Trim(),
+        UiLanguage = UiLanguageBox.SelectedIndex == 1 ? "en" : "ru",
+        PanelBackdropOpacity = (int)BackdropSlider.Value,
+        PanelUiScale = (int)PanelScaleSlider.Value,
+        PanelDefaultFilter = PanelFilterBox.SelectedIndex switch
+        {
+            1 => "Obtained",
+            2 => "All",
+            3 => "Remember",
+            _ => "NotObtained"
+        },
+        PanelLastFilter = _current.PanelLastFilter ?? "NotObtained",
+        LinkTemplates = LinkTemplatesBox.Text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Select(line => line.Trim()).Where(line => line.Contains('=')).ToList(),
+        UsefulGameUrls = _current.UsefulGameUrls ?? new Dictionary<string, string>(),
         StrategePlatforms = _platforms.ToList(),
         StrategeListTemplates = _templates.ToList(),
         StrategeGameUrls = new Dictionary<string, string>(_gameUrls, StringComparer.Ordinal),

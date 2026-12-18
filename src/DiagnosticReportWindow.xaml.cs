@@ -90,7 +90,7 @@ public sealed partial class DiagnosticReportWindow : Window
 
         foreach (var section in _sections)
         {
-            section.Label.Text = section.Title;
+            section.Label.Text = UiText.T(section.Title);
             // Without this a screen reader reads the row as "System.Windows.Controls.ListBoxItem":
             // the caption lives in a DockPanel the row cannot name itself from.
             System.Windows.Automation.AutomationProperties.SetName(section.Row, section.Title);
@@ -100,6 +100,7 @@ public sealed partial class DiagnosticReportWindow : Window
             GameBox.Items.Add(choice);
 
         _loaded = true;
+        UiText.Apply(this);
 
         if (GameBox.Items.Count > 0)
         {

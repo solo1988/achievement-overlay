@@ -284,6 +284,54 @@
                                     </StackPanel>
                                 </DockPanel>
                             </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <DockPanel>
+                                    <ComboBox x:Name="UiLanguageBox" DockPanel.Dock="Right" Width="160" Height="32"
+                                              Margin="18,0,0,0" VerticalAlignment="Center" SelectionChanged="OnUiLanguageChanged" />
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource CardTitle}" Text="UI language" />
+                                        <TextBlock Style="{StaticResource CardDescription}"
+                                                   Text="Русский or English for the app itself. Achievement names are chosen separately." />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}" Padding="0">
+                                <StackPanel>
+                                    <DockPanel Margin="14,12">
+                                        <TextBlock x:Name="BackdropValue" DockPanel.Dock="Right" Width="48" TextAlignment="Right" VerticalAlignment="Center" />
+                                        <StackPanel>
+                                            <TextBlock Style="{StaticResource CardTitle}" Text="Backdrop opacity" />
+                                            <TextBlock Style="{StaticResource CardDescription}" Text="How dark the scrim is behind the panel, from 40% to 95%." />
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <Slider x:Name="BackdropSlider" Minimum="40" Maximum="95" Margin="14,0,14,12" ValueChanged="OnBackdropChanged" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}" Padding="0">
+                                <StackPanel>
+                                    <DockPanel Margin="14,12">
+                                        <TextBlock x:Name="PanelScaleValue" DockPanel.Dock="Right" Width="48" TextAlignment="Right" VerticalAlignment="Center" />
+                                        <StackPanel>
+                                            <TextBlock Style="{StaticResource CardTitle}" Text="Panel size" />
+                                            <TextBlock Style="{StaticResource CardDescription}" Text="Scales the in-game panel, from 85% to 130%." />
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <Slider x:Name="PanelScaleSlider" Minimum="85" Maximum="130" Margin="14,0,14,12" ValueChanged="OnPanelScaleChanged" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <DockPanel>
+                                    <ComboBox x:Name="PanelFilterBox" DockPanel.Dock="Right" Width="200" Height="32" Margin="18,0,0,0" VerticalAlignment="Center" />
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource CardTitle}" Text="Default filter" />
+                                        <TextBlock Style="{StaticResource CardDescription}" Text="Which achievement list the panel opens on." />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
                         </StackPanel>
 
                         <!-- ==================== Notifications ==================== -->
@@ -499,6 +547,15 @@
                                                    Text="Кнопка в списке достижений собирает подсказки с stratege.ru. Само открытие списка ничего не запрашивает. Запросы идут по одному, с паузой, и не прерываются, если закрыть окно. Рядом с текстом есть ссылка на источник." />
                                     </StackPanel>
                                 </DockPanel>
+                            </Border>
+
+                            <TextBlock Style="{StaticResource SectionHeading}" Text="External links" Margin="0,22,0,8" />
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource CardTitle}" Text="URL templates. Placeholders: {game} {slug} {slug_underscore} {appid} {achievement} {query}." TextWrapping="Wrap" />
+                                    <TextBox x:Name="LinkTemplatesBox" AcceptsReturn="True" Height="120" Margin="0,8,0,0"
+                                             TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" />
+                                </StackPanel>
                             </Border>
 
                             <TextBlock Style="{StaticResource SectionHeading}" Text="Источники подсказок" Margin="0,22,0,8" />

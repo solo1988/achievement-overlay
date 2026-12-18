@@ -80,8 +80,8 @@ public sealed class AddGameForm : Form, IConfigProgress
 
     // Navigation
     private readonly Button _backButton = new() { Text = "Back", AutoSize = true };
-    private readonly Button _nextButton = new() { Text = "Next", AutoSize = true };
-    private readonly Button _closeButton = new() { Text = "Cancel", AutoSize = true };
+    private readonly Button _nextButton = new() { Text = UiText.T("Next"), AutoSize = true };
+    private readonly Button _closeButton = new() { Text = UiText.T("Cancel"), AutoSize = true };
 
     private readonly List<Page> _steps = new();
     private int _stepIndex;
@@ -109,7 +109,7 @@ public sealed class AddGameForm : Form, IConfigProgress
         _config = config;
         _onGameConfigured = onGameConfigured;
 
-        Text = "Add game";
+        Text = UiText.T("Add game");
         Icon = AppUtilities.LoadOrCreateIcon(false);
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -430,8 +430,8 @@ public sealed class AddGameForm : Form, IConfigProgress
         ShowPage(page);
         _backButton.Visible = _stepIndex > 0;
         _nextButton.Visible = true;
-        _nextButton.Text = page == Page.Ready ? "Add game" : "Next";
-        _closeButton.Text = "Cancel";
+        _nextButton.Text = page == Page.Ready ? UiText.T("Add game") : UiText.T("Next");
+        _closeButton.Text = UiText.T("Cancel");
         OnEnterPage(page);
         FitToActivePage();
     }

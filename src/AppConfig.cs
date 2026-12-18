@@ -42,6 +42,22 @@ public sealed class AppConfig
     public string[] GamesPaths { get { Reload(); return _gamesPaths ??= ParseGamesPaths(_settings.GamesPaths); } }
     public string[] GseSavesPaths { get { Reload(); return _gseSavesPaths ??= ParseGamesPaths(_settings.GseSavesPaths); } }
     public string Language { get { Reload(); return _settings.Language; } }
+
+    public string UiLanguage { get { Reload(); return string.IsNullOrWhiteSpace(_settings.UiLanguage) ? UiText.Russian : _settings.UiLanguage; } }
+
+    public int PanelBackdropOpacity { get { Reload(); return _settings.PanelBackdropOpacity; } }
+
+    public int PanelUiScale { get { Reload(); return _settings.PanelUiScale; } }
+
+    public string PanelDefaultFilter { get { Reload(); return string.IsNullOrWhiteSpace(_settings.PanelDefaultFilter) ? "NotObtained" : _settings.PanelDefaultFilter; } }
+
+    public string PanelLastFilter { get { Reload(); return _settings.PanelLastFilter ?? "NotObtained"; } }
+
+    public IReadOnlyList<string> LinkTemplates { get { Reload(); return _settings.LinkTemplates ?? LinkTemplatesDefaults(); } }
+
+    public IReadOnlyDictionary<string, string> UsefulGameUrls { get { Reload(); return _settings.UsefulGameUrls ?? new Dictionary<string, string>(); } }
+
+    private static List<string> LinkTemplatesDefaults() => AchievementOverlay.LinkTemplates.DefaultLines().ToList();
     public bool SoundEnabled { get { Reload(); return _settings.SoundEnabled; } }
     public string SoundPath { get { Reload(); return _settings.SoundPath; } }
     public int DisplayDuration { get { Reload(); return _settings.DisplayDuration; } }
@@ -331,6 +347,23 @@ public sealed class AppConfig
         if (!root.TryGetProperty("strategeGameUrls", out _))
             settings.StrategeGameUrls = new Dictionary<string, string>(StringComparer.Ordinal);
         settings.StrategeGameUrls ??= new Dictionary<string, string>(StringComparer.Ordinal);
+
+        if (!root.TryGetProperty("uiLanguage", out _) || string.IsNullOrWhiteSpace(settings.UiLanguage))
+            settings.UiLanguage = "ru";
+        if (!root.TryGetProperty("panelBackdropOpacity", out _) || settings.PanelBackdropOpacity == 0)
+            settings.PanelBackdropOpacity = 76;
+        settings.PanelBackdropOpacity = Math.Clamp(settings.PanelBackdropOpacity, 40, 95);
+        if (!root.TryGetProperty("panelUiScale", out _) || settings.PanelUiScale == 0)
+            settings.PanelUiScale = 100;
+        settings.PanelUiScale = Math.Clamp(settings.PanelUiScale, 85, 130);
+        if (!root.TryGetProperty("panelDefaultFilter", out _) || string.IsNullOrWhiteSpace(settings.PanelDefaultFilter))
+            settings.PanelDefaultFilter = "NotObtained";
+        settings.PanelLastFilter ??= "NotObtained";
+        if (!root.TryGetProperty("linkTemplates", out _) || settings.LinkTemplates == null || settings.LinkTemplates.Count == 0)
+            settings.LinkTemplates = global::AchievementOverlay.LinkTemplates.DefaultLines().ToList();
+        if (!root.TryGetProperty("usefulGameUrls", out _))
+            settings.UsefulGameUrls = new Dictionary<string, string>(StringComparer.Ordinal);
+        settings.UsefulGameUrls ??= new Dictionary<string, string>(StringComparer.Ordinal);
     }
 
     private static void Validate(SettingsData settings)
@@ -509,6 +542,29 @@ public sealed class SettingsData
 
     [JsonPropertyName("language")]
     public string Language { get; set; } = "";
+
+    /// <summary>App chrome. <c>ru</c> or <c>en</c>. Separate from <see cref="Language"/>, which is achievement text.</summary>
+    [JsonPropertyName("uiLanguage")]
+    public string UiLanguage { get; set; } = "ru";
+
+    [JsonPropertyName("panelBackdropOpacity")]
+    public int PanelBackdropOpacity { get; set; } = 76;
+
+    [JsonPropertyName("panelUiScale")]
+    public int PanelUiScale { get; set; } = 100;
+
+    /// <summary>NotObtained, Obtained, All, or Remember.</summary>
+    [JsonPropertyName("panelDefaultFilter")]
+    public string PanelDefaultFilter { get; set; } = "NotObtained";
+
+    [JsonPropertyName("panelLastFilter")]
+    public string PanelLastFilter { get; set; } = "NotObtained";
+
+    [JsonPropertyName("linkTemplates")]
+    public List<string>? LinkTemplates { get; set; }
+
+    [JsonPropertyName("usefulGameUrls")]
+    public Dictionary<string, string>? UsefulGameUrls { get; set; }
 
     /// <summary>
     /// Font family for the popup's text. Empty means the built-in default — resolved at render
