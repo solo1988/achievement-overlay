@@ -307,13 +307,52 @@ public static class UiText
         Pair("The emulator's record of what you have unlocked: {count} entries.", "Запись эмулятора о полученных достижениях: {count} записей.");
     }
 
-    public static string Language { get; private set; } = Russian;
+    private static string _sharedLanguage = Russian;
+    private static readonly System.Threading.AsyncLocal<string?> _scopedLanguage = new();
+
+    /// <summary>
+    /// The process language, unless a test has pinned a language on this execution context.
+    /// Parallel tests can then switch language without changing what every other test reads.
+    /// </summary>
+    public static string Language => _scopedLanguage.Value ?? _sharedLanguage;
 
     public static bool IsRussian => !string.Equals(Language, English, StringComparison.OrdinalIgnoreCase);
 
     public static void SetLanguage(string? language)
     {
-        Language = string.Equals(language, English, StringComparison.OrdinalIgnoreCase) ? English : Russian;
+        var value = Normalize(language);
+        _sharedLanguage = value;
+        _scopedLanguage.Value = value;
+    }
+
+    /// <summary>
+    /// Pins the UI language for this execution context only. Disposing restores the previous pin,
+    /// so a parallel test that never opted in still sees the process default.
+    /// </summary>
+    internal static IDisposable OverrideLanguage(string? language)
+    {
+        var previous = _scopedLanguage.Value;
+        _scopedLanguage.Value = Normalize(language);
+        return new LanguageScope(previous);
+    }
+
+    private static string Normalize(string? language) =>
+        string.Equals(language, English, StringComparison.OrdinalIgnoreCase) ? English : Russian;
+
+    private sealed class LanguageScope : IDisposable
+    {
+        private readonly string? _previous;
+        private bool _disposed;
+
+        public LanguageScope(string? previous) => _previous = previous;
+
+        public void Dispose()
+        {
+            if (_disposed)
+                return;
+            _disposed = true;
+            _scopedLanguage.Value = _previous;
+        }
     }
 
     public static string T(string? source)

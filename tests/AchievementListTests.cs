@@ -343,15 +343,18 @@ public class ShortcutRulesTests
     [Fact]
     public void Clash_RejectsTheSameCombinationAndAllowsBlanks()
     {
-        UiText.SetLanguage("en");
-        Assert.Null(ShortcutRules.Clash("Ctrl+Shift+H", "Ctrl+Shift+J", "Ctrl+Shift+G"));
-        Assert.Null(ShortcutRules.Clash("", "", ""));
+        using (UiText.OverrideLanguage("en"))
+        {
+            Assert.Null(ShortcutRules.Clash("Ctrl+Shift+H", "Ctrl+Shift+J", "Ctrl+Shift+G"));
+            Assert.Null(ShortcutRules.Clash("", "", ""));
 
-        var message = ShortcutRules.Clash("Ctrl+Shift+J", "ctrl+shift+j", "Ctrl+Shift+G");
-        Assert.NotNull(message);
-        Assert.Contains("recent achievements", message);
-        Assert.Contains("current game", message);
-        UiText.SetLanguage("ru");
-        Assert.Contains("недавние достижения", ShortcutRules.Clash("Ctrl+Shift+J", "Ctrl+Shift+J", ""));
+            var message = ShortcutRules.Clash("Ctrl+Shift+J", "ctrl+shift+j", "Ctrl+Shift+G");
+            Assert.NotNull(message);
+            Assert.Contains("recent achievements", message);
+            Assert.Contains("current game", message);
+        }
+
+        using (UiText.OverrideLanguage("ru"))
+            Assert.Contains("недавние достижения", ShortcutRules.Clash("Ctrl+Shift+J", "Ctrl+Shift+J", ""));
     }
 }

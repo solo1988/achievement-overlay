@@ -514,11 +514,10 @@ public class PlaytimeTests
     public void HeaderLabel_NamesThePlaytimeInTheUiLanguage()
     {
         var seconds = 7 * 3600UL + 56 * 60 + 7;
-        UiText.SetLanguage("ru");
-        Assert.Equal("Время в игре: 7:56:07", PlaytimeFile.HeaderLabel(seconds));
-        UiText.SetLanguage("en");
-        Assert.Equal("Playtime: 7:56:07", PlaytimeFile.HeaderLabel(seconds));
-        UiText.SetLanguage("ru");
+        using (UiText.OverrideLanguage("ru"))
+            Assert.Equal("Время в игре: 7:56:07", PlaytimeFile.HeaderLabel(seconds));
+        using (UiText.OverrideLanguage("en"))
+            Assert.Equal("Playtime: 7:56:07", PlaytimeFile.HeaderLabel(seconds));
     }
 
     [Fact]
@@ -693,7 +692,7 @@ public class UiTextTests
         {
             try
             {
-                UiText.SetLanguage("ru");
+                using var russian = UiText.OverrideLanguage("ru");
                 var button = new System.Windows.Controls.Button { Content = "Save" };
                 var check = new System.Windows.Controls.CheckBox { Content = "Start with Windows" };
                 var panel = new System.Windows.Controls.StackPanel();
@@ -704,23 +703,27 @@ public class UiTextTests
                     throw new InvalidOperationException(button.Content as string);
                 if (!string.Equals(check.Content as string, "Запускать с Windows", StringComparison.Ordinal))
                     throw new InvalidOperationException(check.Content as string);
-                UiText.SetLanguage("en");
-                UiText.Apply(panel);
-                if (!string.Equals(button.Content as string, "Save", StringComparison.Ordinal))
-                    throw new InvalidOperationException(button.Content as string);
-                UiText.SetLanguage("ru");
+                using (UiText.OverrideLanguage("en"))
+                {
+                    UiText.Apply(panel);
+                    if (!string.Equals(button.Content as string, "Save", StringComparison.Ordinal))
+                        throw new InvalidOperationException(button.Content as string);
+                }
+
+                using var russianAgain = UiText.OverrideLanguage("ru");
                 var tip = new System.Windows.Controls.RadioButton { ToolTip = "Top left" };
                 panel.Children.Add(tip);
                 UiText.Apply(panel);
                 if (!string.Equals(tip.ToolTip as string, "Слева сверху", StringComparison.Ordinal))
                     throw new InvalidOperationException(tip.ToolTip as string);
-                UiText.SetLanguage("en");
-                UiText.Apply(panel);
-                if (!string.Equals(button.Content as string, "Save", StringComparison.Ordinal))
-                    throw new InvalidOperationException(button.Content as string);
-                if (!string.Equals(tip.ToolTip as string, "Top left", StringComparison.Ordinal))
-                    throw new InvalidOperationException(tip.ToolTip as string);
-                UiText.SetLanguage("ru");
+                using (UiText.OverrideLanguage("en"))
+                {
+                    UiText.Apply(panel);
+                    if (!string.Equals(button.Content as string, "Save", StringComparison.Ordinal))
+                        throw new InvalidOperationException(button.Content as string);
+                    if (!string.Equals(tip.ToolTip as string, "Top left", StringComparison.Ordinal))
+                        throw new InvalidOperationException(tip.ToolTip as string);
+                }
             }
             catch (Exception ex)
             {
@@ -742,7 +745,7 @@ public class UiTextTests
         {
             try
             {
-                UiText.SetLanguage("ru");
+                using var russian = UiText.OverrideLanguage("ru");
                 var plain = new System.Windows.Controls.TextBlock { Text = "Save" };
                 var rich = new System.Windows.Controls.TextBlock();
                 rich.Inlines.Add(new System.Windows.Documents.Run("Cancel"));
@@ -760,15 +763,18 @@ public class UiTextTests
                     throw new InvalidOperationException("hyperlink was removed");
                 if (string.Concat(rich.Inlines.Select(inline => inline is System.Windows.Documents.Run run ? run.Text : ((System.Windows.Documents.Hyperlink)inline).Inlines.OfType<System.Windows.Documents.Run>().First().Text)) != "ОтменаЗакрыть")
                     throw new InvalidOperationException("inline text");
-                UiText.SetLanguage("en");
-                UiText.Apply(panel);
-                if (plain.Text != "Save")
-                    throw new InvalidOperationException(plain.Text);
-                var restored = string.Concat(rich.Inlines.Select(inline => inline is System.Windows.Documents.Run run ? run.Text : ((System.Windows.Documents.Hyperlink)inline).Inlines.OfType<System.Windows.Documents.Run>().First().Text));
-                if (restored != "CancelClose")
-                    throw new InvalidOperationException(restored);
-                UiText.SetLanguage("ru");
-                Assert.Equal("Установить и настроить Achievement Overlay", UiText.ConnoisseurDescription());
+                using (UiText.OverrideLanguage("en"))
+                {
+                    UiText.Apply(panel);
+                    if (plain.Text != "Save")
+                        throw new InvalidOperationException(plain.Text);
+                    var restored = string.Concat(rich.Inlines.Select(inline => inline is System.Windows.Documents.Run run ? run.Text : ((System.Windows.Documents.Hyperlink)inline).Inlines.OfType<System.Windows.Documents.Run>().First().Text));
+                    if (restored != "CancelClose")
+                        throw new InvalidOperationException(restored);
+                }
+
+                using (UiText.OverrideLanguage("ru"))
+                    Assert.Equal("Установить и настроить Achievement Overlay", UiText.ConnoisseurDescription());
             }
             catch (Exception ex)
             {
@@ -785,13 +791,19 @@ public class UiTextTests
     [Fact]
     public void RussianIsTheDefault_AndEnglishRoundTrips()
     {
-        UiText.SetLanguage(null);
-        Assert.Equal("Общие", UiText.T("General"));
-        Assert.Equal("Механик", UiText.GearheadTitle());
-        UiText.SetLanguage("en");
-        Assert.Equal("General", UiText.T("Общие"));
-        Assert.Equal("Gearhead", UiText.T("Механик"));
-        UiText.SetLanguage("ru");
+        using (UiText.OverrideLanguage(null))
+        {
+            Assert.Equal("Общие", UiText.T("General"));
+            Assert.Equal("Механик", UiText.GearheadTitle());
+        }
+
+        using (UiText.OverrideLanguage("en"))
+        {
+            Assert.Equal("General", UiText.T("Общие"));
+            Assert.Equal("Gearhead", UiText.T("Механик"));
+        }
+
+        using var russian = UiText.OverrideLanguage("ru");
         Assert.Equal("Achievement Overlay — Настройки", UiText.T("Achievement Overlay — Settings"));
         Assert.Equal("Слева сверху", UiText.T("Top left"));
         Assert.Equal("Поиск в магазине Steam…", UiText.T("Searching the Steam store…"));
@@ -804,5 +816,26 @@ public class UiTextTests
             "The tool searches the folder you pick — including deeply nested Unreal Engine paths — for the game's Steam library file (steam_api64.dll or steam_api.dll). That file's folder is where the achievement configuration will be written.",
             UiText.T("The tool searches the folder you pick — including deeply nested Unreal Engine paths — for the game's Steam library file (steam_api64.dll or steam_api.dll). That file's folder is where the achievement configuration will be written."));
         Assert.Contains("firecrawl.dev", UiText.T("The real text can be fetched from SteamDB, which is behind Cloudflare, so the tool reads it through Firecrawl — a hosted scraper. Create a free account at firecrawl.dev, copy your API key, and paste it below."));
+    }
+
+    [Fact]
+    public void OverrideLanguage_DoesNotChangeAnotherThread()
+    {
+        using var english = UiText.OverrideLanguage("en");
+        Assert.Equal("recent achievements", UiText.T("recent achievements"));
+
+        // AsyncLocal follows ExecutionContext, and Thread.Start copies that context.
+        // Suppress the copy so this thread reads the process default, the same way a
+        // parallel test that never called OverrideLanguage does.
+        string? other = null;
+        using (ExecutionContext.SuppressFlow())
+        {
+            var thread = new Thread(() => other = UiText.T("recent achievements"));
+            thread.Start();
+            thread.Join();
+        }
+
+        Assert.Equal("недавние достижения", other);
+        Assert.Equal("recent achievements", UiText.T("recent achievements"));
     }
 }
