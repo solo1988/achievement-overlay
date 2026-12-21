@@ -310,7 +310,9 @@ public partial class OverlayPanelWindow
         var stage = new Grid { Height = 280, Margin = new Thickness(0, 0, 0, 8) };
         var image = new Image { Stretch = Stretch.Uniform, HorizontalAlignment = System.Windows.HorizontalAlignment.Center };
         stage.Children.Add(image);
-        _ = LoadMediaImageAsync(game.AppId, current.PreviewUrl, current.FileStem + "-preview.jpg", image);
+        _ = LoadPreviewImageAsync(game.AppId, current, image);
+        if (details != null)
+            _ = _store.PrefetchScreenshotsAsync(game.AppId, details.Screenshots, ScreenshotIndex(items, _mediaIndex));
 
         stage.Cursor = System.Windows.Input.Cursors.Hand;
         stage.MouseLeftButtonUp += (_, args) =>
@@ -361,7 +363,7 @@ public partial class OverlayPanelWindow
                 ClipToBounds = true
             };
             var thumbImage = new Image { Stretch = Stretch.UniformToFill };
-            _ = LoadMediaImageAsync(game.AppId, items[i].PreviewUrl, items[i].FileStem + "-thumb.jpg", thumbImage);
+            _ = LoadMediaImageAsync(game.AppId, items[i].PreviewUrl, items[i].ThumbFile, thumbImage, SteamStoreDetailsCache.ThumbDecodeWidth);
             if (items[i].Movie != null)
             {
                 // The image can belong to only one parent. Put it in the badge grid
@@ -436,7 +438,7 @@ public partial class OverlayPanelWindow
         {
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
-                Filter = "Executable (*.exe)|*.exe",
+                Filter = "Launchable (*.exe;*.bat;*.cmd)|*.exe;*.bat;*.cmd",
                 CheckFileExists = true
             };
             if (dialog.ShowDialog() == true && _launcher != null)
@@ -486,20 +488,75 @@ public partial class OverlayPanelWindow
         }
     }
 
-    private async Task LoadMediaImageAsync(string appId, string url, string fileName, Image image)
+    private async Task LoadPreviewImageAsync(string appId, MediaItem item, Image image)
+    {
+        try
+        {
+            await ShowCachedOrDownloadAsync(appId, item.PreviewUrl, item.ThumbFile, image, SteamStoreDetailsCache.PreviewDecodeWidth)
+                .ConfigureAwait(false);
+            if (item.Movie != null || string.IsNullOrWhiteSpace(item.FullUrl))
+                return;
+            await ShowCachedOrDownloadAsync(appId, item.FullUrl, item.FullFile, image, SteamStoreDetailsCache.PreviewDecodeWidth)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            Logger.Error($"Overview media {appId}: {ex}");
+        }
+    }
+
+    private async Task LoadMediaImageAsync(string appId, string url, string fileName, Image image, int decodeWidth)
     {
         if (string.IsNullOrWhiteSpace(url))
             return;
         try
         {
-            var path = await _store.EnsureMediaAsync(appId, url, fileName).ConfigureAwait(false);
-            if (path == null)
-                return;
-            await Dispatcher.InvokeAsync(() => image.Source = LoadArt(path));
+            await ShowCachedOrDownloadAsync(appId, url, fileName, image, decodeWidth).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
             Logger.Error($"Overview media {appId}: {ex}");
+        }
+    }
+
+    private async Task ShowCachedOrDownloadAsync(string appId, string url, string fileName, Image image, int decodeWidth)
+    {
+        var cached = _store.ExistingMedia(appId, fileName);
+        if (cached != null)
+            await AssignMediaAsync(image, cached, decodeWidth).ConfigureAwait(false);
+
+        var path = await _store.EnsureMediaAsync(appId, url, fileName).ConfigureAwait(false);
+        if (path == null || string.Equals(path, cached, StringComparison.OrdinalIgnoreCase))
+            return;
+        await AssignMediaAsync(image, path, decodeWidth).ConfigureAwait(false);
+    }
+
+    private async Task AssignMediaAsync(Image image, string path, int decodeWidth)
+    {
+        var source = await Task.Run(() => DecodeMedia(path, decodeWidth)).ConfigureAwait(false);
+        if (source == null)
+            return;
+        await Dispatcher.InvokeAsync(() => image.Source = source);
+    }
+
+    internal static BitmapImage? DecodeMedia(string path, int decodeWidth)
+    {
+        try
+        {
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            if (decodeWidth > 0)
+                image.DecodePixelWidth = decodeWidth;
+            image.UriSource = new Uri(path);
+            image.EndInit();
+            image.Freeze();
+            return image;
+        }
+        catch (Exception ex) when (ex is IOException or NotSupportedException or InvalidOperationException or FileFormatException)
+        {
+            Logger.Warn($"Overview media decode '{path}': {ex.Message}");
+            return null;
         }
     }
 
@@ -565,7 +622,9 @@ public partial class OverlayPanelWindow
             items.Add(new MediaItem(
                 string.IsNullOrWhiteSpace(movie.Name) ? "Trailer" : movie.Name,
                 movie.Thumbnail,
-                "movie-" + movie.Id,
+                "",
+                SteamStoreDetailsCache.MovieThumbName(movie.Id),
+                "",
                 movie));
         }
 
@@ -573,15 +632,40 @@ public partial class OverlayPanelWindow
         foreach (var screenshot in details.Screenshots)
         {
             shot++;
+            var thumb = string.IsNullOrWhiteSpace(screenshot.Thumbnail) ? screenshot.Full : screenshot.Thumbnail;
+            var full = string.IsNullOrWhiteSpace(screenshot.Full) ? screenshot.Thumbnail : screenshot.Full;
             items.Add(new MediaItem(
                 "Screenshot " + shot,
-                string.IsNullOrWhiteSpace(screenshot.Full) ? screenshot.Thumbnail : screenshot.Full,
-                "shot-" + shot,
+                thumb,
+                full,
+                SteamStoreDetailsCache.ShotThumbName(shot),
+                SteamStoreDetailsCache.ShotFullName(shot),
                 null));
         }
 
         return items;
     }
 
-    private readonly record struct MediaItem(string Title, string PreviewUrl, string FileStem, SteamMovie? Movie);
+    private static int ScreenshotIndex(IReadOnlyList<MediaItem> items, int mediaIndex)
+    {
+        var shots = 0;
+        for (var i = 0; i <= mediaIndex && i < items.Count; i++)
+        {
+            if (items[i].Movie != null)
+                continue;
+            if (i == mediaIndex)
+                return shots;
+            shots++;
+        }
+
+        return Math.Max(0, shots - 1);
+    }
+
+    private readonly record struct MediaItem(
+        string Title,
+        string PreviewUrl,
+        string FullUrl,
+        string ThumbFile,
+        string FullFile,
+        SteamMovie? Movie);
 }

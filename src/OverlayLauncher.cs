@@ -23,7 +23,7 @@ public sealed class OverlayLauncher
     public string? ResolveExe(string appId, string gameName)
     {
         var stored = _config.GameExecutable(appId);
-        if (!string.IsNullOrWhiteSpace(stored) && File.Exists(stored))
+        if (GameExecutableFinder.IsLaunchablePath(stored) && File.Exists(stored))
             return stored;
 
         if (_scanned.TryGetValue(appId, out var cached))
@@ -47,12 +47,12 @@ public sealed class OverlayLauncher
     public bool HasManualExe(string appId)
     {
         var stored = _config.GameExecutable(appId);
-        return !string.IsNullOrWhiteSpace(stored) && File.Exists(stored);
+        return GameExecutableFinder.IsLaunchablePath(stored) && File.Exists(stored);
     }
 
     public void RememberRunning(string appId, string exePath)
     {
-        if (string.IsNullOrWhiteSpace(appId) || string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath))
+        if (string.IsNullOrWhiteSpace(appId) || !GameExecutableFinder.IsLaunchablePath(exePath) || !File.Exists(exePath))
             return;
         if (HasManualExe(appId))
             return;
@@ -62,9 +62,18 @@ public sealed class OverlayLauncher
 
     public void SetManualExe(string appId, string exePath)
     {
+        if (!GameExecutableFinder.IsLaunchablePath(exePath))
+            return;
         _config.SetGameExecutable(appId, exePath);
         _scanned[appId] = exePath;
     }
+
+    public static ProcessStartInfo LaunchStartInfo(string targetPath) => new()
+    {
+        FileName = targetPath,
+        UseShellExecute = true,
+        WorkingDirectory = Path.GetDirectoryName(targetPath) ?? ""
+    };
 
     public void ClearManualExe(string appId)
     {
@@ -75,17 +84,12 @@ public sealed class OverlayLauncher
     public bool Launch(string appId, string gameName)
     {
         var exe = ResolveExe(appId, gameName);
-        if (string.IsNullOrEmpty(exe) || !File.Exists(exe))
+        if (string.IsNullOrEmpty(exe) || !GameExecutableFinder.IsLaunchablePath(exe) || !File.Exists(exe))
             return false;
 
         try
         {
-            Process.Start(new ProcessStartInfo
-            {
-                FileName = exe,
-                UseShellExecute = true,
-                WorkingDirectory = Path.GetDirectoryName(exe) ?? ""
-            });
+            Process.Start(LaunchStartInfo(exe));
             _history.RecordLaunch(appId, DateTime.UtcNow);
             return true;
         }

@@ -15,6 +15,16 @@ public static class GameExecutableFinder
         "GENERATE_ACHIEVS", "generate_emu_config", "_OUTPUT"
     ];
 
+    public static bool IsLaunchablePath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return false;
+        var extension = Path.GetExtension(path);
+        return extension.Equals(".exe", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".bat", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".cmd", StringComparison.OrdinalIgnoreCase);
+    }
+
     public static bool IsGeneratorPath(string? path)
     {
         if (string.IsNullOrWhiteSpace(path))
@@ -55,6 +65,10 @@ public static class GameExecutableFinder
             return int.MinValue / 4;
 
         var score = 10;
+        var extension = Path.GetExtension(exePath);
+        if (extension.Equals(".bat", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".cmd", StringComparison.OrdinalIgnoreCase))
+            score -= 8;
         foreach (var token in Tokens(gameName).Concat(Tokens(Path.GetFileName(installRoot.TrimEnd('\\', '/')))))
         {
             if (token.Length >= 3 && lower.Contains(token, StringComparison.Ordinal))
@@ -98,18 +112,21 @@ public static class GameExecutableFinder
 
     private static IEnumerable<string> Enumerate(string root, int depth, int maxDepth)
     {
-        IEnumerable<string> files;
-        try
+        foreach (var pattern in new[] { "*.exe", "*.bat", "*.cmd" })
         {
-            files = Directory.EnumerateFiles(root, "*.exe");
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            yield break;
-        }
+            IEnumerable<string> files;
+            try
+            {
+                files = Directory.EnumerateFiles(root, pattern);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                yield break;
+            }
 
-        foreach (var file in files)
-            yield return file;
+            foreach (var file in files)
+                yield return file;
+        }
 
         if (depth >= maxDepth)
             yield break;
