@@ -95,26 +95,14 @@ public class AchievementCatalogTests
     }
 
     [Fact]
-    public void SortGames_PutsTheNewestUnlockFirst_AndLockedGamesLastByName()
+    public void SortGames_PutsTheMostRecentlyPlayedFirst_ThenName()
     {
-        GameAchievementList Game(string appId, string name, long earnedTime) => new()
+        GameAchievementList Game(string appId, string name, long lastPlayed) => new()
         {
             AppId = appId,
             GameName = name,
-            Achievements = new[]
-            {
-                new AchievementRow
-                {
-                    ApiName = "A",
-                    DisplayName = "A",
-                    Description = "",
-                    Earned = earnedTime > 0,
-                    EarnedTime = earnedTime,
-                    Progress = 0,
-                    MaxProgress = 0,
-                    HasProgress = false
-                }
-            }
+            LastPlayedUtc = lastPlayed,
+            Achievements = []
         };
 
         var sorted = AchievementCatalog.SortGames(new[]

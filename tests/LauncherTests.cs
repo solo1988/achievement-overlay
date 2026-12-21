@@ -1,0 +1,171 @@
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using AchievementOverlay;
+using Xunit;
+
+namespace AchievementOverlay.Tests;
+
+public class LauncherTests
+{
+    [Fact]
+    public void LaunchHistory_RecordsAndReadsTheNewestStamp()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "launch-" + Guid.NewGuid().ToString("N"), "launch-history.json");
+        try
+        {
+            var history = new LaunchHistory(path);
+            history.RecordLaunch("10", DateTime.UnixEpoch.AddSeconds(50));
+            history.RecordLaunch("10", DateTime.UnixEpoch.AddSeconds(40));
+            Assert.Equal(50, history.GetLastLaunch("10"));
+            Assert.Equal(50, new LaunchHistory(path).GetLastLaunch("10"));
+            Assert.Equal(0, history.GetLastLaunch("99"));
+        }
+        finally
+        {
+            var dir = Path.GetDirectoryName(path);
+            if (dir != null && Directory.Exists(dir))
+                Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public void LastPlayedUtc_TakesTheNewestOfLaunchSaveAndUnlock()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "played-" + Guid.NewGuid().ToString("N"));
+        var saves = Path.Combine(root, "saves");
+        Directory.CreateDirectory(Path.Combine(saves, "7"));
+        try
+        {
+            var playtime = Path.Combine(saves, "7", "playtime.txt");
+            File.WriteAllText(playtime, "12");
+            File.SetLastWriteTimeUtc(playtime, DateTime.UnixEpoch.AddSeconds(80));
+            var history = new LaunchHistory(Path.Combine(root, "launch-history.json"));
+            history.RecordLaunch("7", DateTime.UnixEpoch.AddSeconds(20));
+            Assert.Equal(80, LaunchHistory.LastPlayedUtc("7", [saves], history, 30));
+            Assert.Equal(90, LaunchHistory.LastPlayedUtc("7", [saves], history, 90));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void GameExecutableFinder_PrefersTheGameBinaryAndSkipsHelpers()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "exe-" + Guid.NewGuid().ToString("N"), "Hades");
+        Directory.CreateDirectory(Path.Combine(root, "Binaries", "Win64"));
+        Directory.CreateDirectory(Path.Combine(root, "_CommonRedist"));
+        try
+        {
+            File.WriteAllBytes(Path.Combine(root, "unins000.exe"), new byte[100]);
+            File.WriteAllBytes(Path.Combine(root, "UnityCrashHandler64.exe"), new byte[200]);
+            File.WriteAllBytes(Path.Combine(root, "_CommonRedist", "vcredist_x64.exe"), new byte[300]);
+            File.WriteAllBytes(Path.Combine(root, "Hades.exe"), new byte[4000]);
+            File.WriteAllBytes(Path.Combine(root, "Binaries", "Win64", "Hades-Win64-Shipping.exe"), new byte[8000]);
+
+            Assert.True(GameExecutableFinder.IsRejected("unins000"));
+            Assert.True(GameExecutableFinder.IsRejected("UnityCrashHandler64"));
+            Assert.True(GameExecutableFinder.Score(Path.Combine(root, "Hades.exe"), root, "Hades")
+                > GameExecutableFinder.Score(Path.Combine(root, "unins000.exe"), root, "Hades"));
+
+            var found = GameExecutableFinder.Find(root, "Hades");
+            Assert.NotNull(found);
+            Assert.Contains("Hades", Path.GetFileName(found), StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("unins", found, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("Crash", found, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(root)!, true);
+        }
+    }
+
+    [Fact]
+    public void SteamHtml_TurnsStoreMarkupIntoParagraphs()
+    {
+        var text = SteamHtml.ToPlainText("<p>Hello&nbsp;world</p><ul><li>One</li><li>Two</li></ul>");
+        Assert.Contains("Hello", text);
+        Assert.Contains("• One", text);
+        Assert.Contains("• Two", text);
+        Assert.DoesNotContain("<", text);
+    }
+
+    [Fact]
+    public void SteamCdn_RewritesAkamaiHostsToFastly()
+    {
+        Assert.Equal(
+            "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1/header.jpg",
+            SteamCdn.PreferFastly("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1/header.jpg"));
+        Assert.Equal(
+            "https://video.fastly.steamstatic.com/store_trailers/1/movie.m3u8",
+            SteamCdn.PreferFastly("https://video.akamai.steamstatic.com/store_trailers/1/movie.m3u8"));
+        Assert.DoesNotContain(SteamCdn.Candidates("https://cdn.akamai.steamstatic.com/steam/apps/1/header.jpg"),
+            url => url.Contains("cdn.akamai", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task SteamStoreDetailsCache_ParsesRussianDetailsAndCachesJson()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "store-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var handler = new StoreHandler();
+            using var http = new HttpClient(handler);
+            var cache = new SteamStoreDetailsCache(root, http);
+            var details = await cache.EnsureAsync("42");
+            Assert.NotNull(details);
+            Assert.Equal("Коротко", details!.ShortDescription);
+            Assert.Contains("Абзац", details.About);
+            Assert.Equal("Studio", details.Developers[0]);
+            Assert.Equal("1 Jan, 2024", details.ReleaseDate);
+            Assert.Equal("Action", details.Genres[0]);
+            Assert.Single(details.Screenshots);
+            Assert.Single(details.Movies);
+            Assert.Contains("l=russian", handler.Urls[0]);
+            Assert.True(File.Exists(cache.JsonPath("42")));
+            Assert.Equal(details.ShortDescription, cache.Existing("42")!.ShortDescription);
+            Assert.Single(handler.Urls);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void LibraryColumns_StayAtThreeWhenArtworkIsOn()
+    {
+        Assert.Equal(3, OverlayPanelWindow.LibraryColumns(true));
+        Assert.Equal(4, OverlayPanelWindow.LibraryColumns(false));
+    }
+
+    private sealed class StoreHandler : HttpMessageHandler
+    {
+        public List<string> Urls { get; } = new();
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Urls.Add(request.RequestUri?.AbsoluteUri ?? "");
+            const string json = """
+            {"42":{"success":true,"data":{
+              "short_description":"<p>Коротко</p>",
+              "about_the_game":"<p>Абзац</p><ul><li>Пункт</li></ul>",
+              "developers":["Studio"],
+              "publishers":["Pub"],
+              "release_date":{"date":"1 Jan, 2024"},
+              "genres":[{"description":"Action"}],
+              "screenshots":[{"path_thumbnail":"https://shared.akamai.steamstatic.com/thumb.jpg","path_full":"https://shared.akamai.steamstatic.com/full.jpg"}],
+              "movies":[{"id":9,"name":"Trailer","thumbnail":"https://shared.akamai.steamstatic.com/movie.jpg","hls_h264":"https://video.akamai.steamstatic.com/movie.m3u8"}]
+            }}}
+            """;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(json, Encoding.UTF8, "application/json")
+            });
+        }
+    }
+}

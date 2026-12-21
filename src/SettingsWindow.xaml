@@ -152,6 +152,17 @@
 
                             <Border Style="{StaticResource Card}">
                                 <DockPanel>
+                                    <CheckBox x:Name="OpenOverlayCheck" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="18,0,0,0" />
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource CardTitle}" Text="Open overlay on startup" />
+                                        <TextBlock Style="{StaticResource CardDescription}"
+                                                   Text="Opens the overlay library shortly after the tray starts, once the desktop has settled." />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <DockPanel>
                                     <TextBox x:Name="ShortcutBox" DockPanel.Dock="Right" Width="156" Height="32"
                                              VerticalContentAlignment="Center" IsReadOnly="True" Margin="18,0,0,0"
                                              GotKeyboardFocus="OnShortcutFocus" LostKeyboardFocus="OnShortcutBlur"

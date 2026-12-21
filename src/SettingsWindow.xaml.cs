@@ -217,6 +217,7 @@ public partial class SettingsWindow : Window
         WebViewFallbackCheck.IsChecked = _current.UseWebViewFallback;
         JinaFallbackCheck.IsChecked = _current.UseJinaReaderFallback;
         GameBackgroundCheck.IsChecked = _current.UseGameBackground;
+        OpenOverlayCheck.IsChecked = _current.OpenOverlayOnStartup;
         GamepadToggle.IsChecked = _current.GamepadPanelEnabled;
         FillCombo();
         HoldBox.Text = _current.GamepadHoldMs.ToString(CultureInfo.InvariantCulture);
@@ -293,6 +294,8 @@ public partial class SettingsWindow : Window
         UseWebViewFallback = WebViewFallbackCheck.IsChecked == true,
         UseJinaReaderFallback = JinaFallbackCheck.IsChecked == true,
         UseGameBackground = GameBackgroundCheck.IsChecked == true,
+        OpenOverlayOnStartup = OpenOverlayCheck.IsChecked == true,
+        GameExecutables = _current.GameExecutables ?? new Dictionary<string, string>(),
         GamepadPanelEnabled = GamepadToggle.IsChecked == true,
         GamepadCombo = (ComboBox.SelectedItem as ComboChoice)?.Value ?? nameof(GamepadCombo.ViewMenu),
         GamepadHoldMs = int.TryParse(HoldBox.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var hold) ? hold : _current.GamepadHoldMs,

@@ -31,6 +31,7 @@
     <EmbeddedResource Include="Assets\icon.ico" LogicalName="AchievementOverlay.icon.ico" />
     <EmbeddedResource Include="Assets\connoisseur.jpg" LogicalName="AchievementOverlay.connoisseur.jpg" />
     <EmbeddedResource Include="Assets\tracking_configured.jpg" LogicalName="AchievementOverlay.tracking_configured.jpg" Condition="Exists('Assets\tracking_configured.jpg')" />
+    <EmbeddedResource Include="Assets\hls.min.js" LogicalName="AchievementOverlay.hls.min.js" />
   </ItemGroup>
 
   <!--

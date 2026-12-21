@@ -38,6 +38,8 @@ public sealed class TrayApplicationContext : ApplicationContext
     private GlobalHotkey? _allGamesHotkey;
     private GlobalHotkey? _panelHotkey;
     private OverlayController? _panel;
+    private LaunchHistory? _launchHistory;
+    private OverlayLauncher? _launcher;
     private const int PanelHotkeyId = 4;
     private GameAchievementsWindow? _gameWindow;
     private AllGamesWindow? _allGamesWindow;
@@ -165,12 +167,21 @@ public sealed class TrayApplicationContext : ApplicationContext
         _allGamesItem = new ToolStripMenuItem(UiText.T("All games"));
         _allGamesItem.Click += (_, _) => ToggleAllGames();
 
+        _launchHistory = new LaunchHistory(LaunchHistory.DefaultPath);
+        _launcher = new OverlayLauncher(_config, _launchHistory, () => _gameCache.GetAll().ToList());
+        var store = new SteamStoreDetailsCache(
+            Path.Combine(AppContext.BaseDirectory, "cache"),
+            new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(8) });
         _panel = new OverlayController(
             _config,
             LoadPanelGames,
             () => RunningGame.MatchInstall(AppUtilities.GetForegroundProcessPath(), KnownInstalls()),
-            RefreshPanelNamesAsync);
+            RefreshPanelNamesAsync,
+            () => AppUtilities.GetForegroundProcessPath(),
+            _launcher,
+            store);
         RebuildHotkeys();
+        ScheduleOverlayStartup();
 
         var addGameItem = new ToolStripMenuItem(UiText.T("Add game…"));
         addGameItem.Click += (_, _) => OpenAddGameDialog();
@@ -220,6 +231,21 @@ public sealed class TrayApplicationContext : ApplicationContext
         });
 
         Logger.Info("Achievement Overlay started.");
+    }
+
+    private void ScheduleOverlayStartup()
+    {
+        if (!_config.OpenOverlayOnStartup)
+            return;
+
+        var timer = new System.Windows.Forms.Timer { Interval = 1500 };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            timer.Dispose();
+            _panel?.OpenIfClosed();
+        };
+        timer.Start();
     }
 
     /// <summary>
@@ -311,8 +337,10 @@ public sealed class TrayApplicationContext : ApplicationContext
 
     private void NoteActive(string? appId)
     {
-        if (!string.IsNullOrEmpty(appId))
-            _lastActiveAppId = appId;
+        if (string.IsNullOrEmpty(appId))
+            return;
+        _lastActiveAppId = appId;
+        _launchHistory?.RecordLaunch(appId, DateTime.UtcNow);
     }
 
     /// <summary>
@@ -736,7 +764,7 @@ public sealed class TrayApplicationContext : ApplicationContext
 
     private IReadOnlyList<GameAchievementList> LoadPanelGames()
         => SteamStoreNames.Apply(
-            AchievementLibrary.Load(_gameCache.GetAll(), _config.GseSavesPaths, _config.Language, AchievementSchemaCache.Default),
+            AchievementLibrary.Load(_gameCache.GetAll(), _config.GseSavesPaths, _config.Language, AchievementSchemaCache.Default, _launchHistory),
             _gameNames.Snapshot());
 
     private List<KnownInstall> KnownInstalls()
@@ -776,7 +804,7 @@ public sealed class TrayApplicationContext : ApplicationContext
         try
         {
             var games = SteamStoreNames.Apply(
-                AchievementLibrary.Load(_gameCache.GetAll(), _config.GseSavesPaths, _config.Language, AchievementSchemaCache.Default),
+                AchievementLibrary.Load(_gameCache.GetAll(), _config.GseSavesPaths, _config.Language, AchievementSchemaCache.Default, _launchHistory),
                 _gameNames.Snapshot());
             Logger.Info($"All games: {games.Count} game(s)");
             var window = new AllGamesWindow(games, _config.AllGamesShortcut, _config.StrategeGameUrl, _config.SetStrategeGameUrl, _config.ScreenshotDirectory, _config.LinkTemplates, _config.UsefulGameUrls, _config.SetUsefulGameUrl);

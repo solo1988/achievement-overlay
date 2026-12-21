@@ -81,10 +81,11 @@ public class PanelNavigatorTests
         Assert.Equal(PanelPane.List, filtered.Nav.Pane);
 
         var library = new PanelNav(true, PanelTab.Achievements, 2, 0);
-        var paged = PanelNavigator.Apply(library, PanelCommand.NextTab, 20, 4, false, 10, page: 1);
-        Assert.True(paged.Nav.Library);
-        Assert.Equal(6, paged.Nav.Index);
-        Assert.Equal(2, PanelNavigator.Apply(paged.Nav, PanelCommand.PreviousTab, 20, 4, false, 10, page: 1).Nav.Index);
+        var archived = PanelNavigator.Apply(library, PanelCommand.NextTab, 20, 3, false, 10, page: 1);
+        Assert.True(archived.Nav.Library);
+        Assert.Equal(LibraryShelf.Archive, archived.Nav.Shelf);
+        Assert.Equal(0, archived.Nav.Index);
+        Assert.Equal(LibraryShelf.Current, PanelNavigator.Apply(archived.Nav, PanelCommand.PreviousTab, 20, 3, false, 10, page: 1).Nav.Shelf);
         Assert.Equal(PanelTab.Screenshots, PanelNavigator.Cycle(PanelTab.Tips, 1));
         Assert.Equal(PanelTab.Screenshots, PanelNavigator.Cycle(PanelTab.Achievements, -1));
     }
@@ -214,6 +215,8 @@ public class PanelNavigatorTests
         var backToLibrary = PanelNavigator.Apply(inside, PanelCommand.Back, 3, 1, true, 10);
         Assert.False(backToLibrary.Close);
         Assert.True(backToLibrary.Nav.Library);
+        Assert.Equal(PanelSection.Overview, PanelNavigator.CycleSection(PanelSection.Achievements, -1, true));
+        Assert.Equal(PanelSection.Useful, PanelNavigator.CycleSection(PanelSection.Achievements, 1, false));
 
         var backClosesGame = PanelNavigator.Apply(inside, PanelCommand.Back, 3, 1, false, 10);
         Assert.True(backClosesGame.Close);

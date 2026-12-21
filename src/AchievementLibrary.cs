@@ -12,9 +12,10 @@ public static class AchievementLibrary
 {
     public static IReadOnlyList<GameAchievementList> Load(
         IEnumerable<GameInfo> games, IEnumerable<string> gseSavesPaths, string language,
-        AchievementSchemaCache? cache = null)
+        AchievementSchemaCache? cache = null, LaunchHistory? history = null)
     {
-        var statesByApp = ReadAllStates(gseSavesPaths);
+        var saves = gseSavesPaths as IReadOnlyList<string> ?? gseSavesPaths.ToList();
+        var statesByApp = ReadAllStates(saves);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var lists = new List<GameAchievementList>();
 
@@ -25,7 +26,7 @@ public static class AchievementLibrary
 
             statesByApp.TryGetValue(game.AppId, out var states);
             var (definitions, dir) = AchievementSchemas.For(game.AppId, game, cache);
-            lists.Add(AchievementCatalog.Build(game.AppId, game.GameName, definitions, states, dir, language));
+            lists.Add(Stamp(AchievementCatalog.Build(game.AppId, game.GameName, definitions, states, dir, language), saves, history));
         }
 
         foreach (var (appId, states) in statesByApp)
@@ -35,11 +36,14 @@ public static class AchievementLibrary
 
             // No steam_settings left. The cache is the schema, when this game was read before.
             var (definitions, dir) = AchievementSchemas.For(appId, null, cache);
-            lists.Add(AchievementCatalog.Build(appId, appId, definitions, states, dir, language));
+            lists.Add(Stamp(AchievementCatalog.Build(appId, appId, definitions, states, dir, language), saves, history));
         }
 
         return AchievementCatalog.SortGames(lists);
     }
+
+    private static GameAchievementList Stamp(GameAchievementList game, IEnumerable<string> saves, LaunchHistory? history) =>
+        game.WithLastPlayed(LaunchHistory.LastPlayedUtc(game.AppId, saves, history, game.MostRecentUnlock));
 
     /// <summary>
     /// One game. Null when this appid is neither in the cache nor on disk — a matched process whose

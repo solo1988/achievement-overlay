@@ -145,6 +145,28 @@ public class AppConfigTests : IDisposable
     }
 
     [Fact]
+    public void OpenOverlayOnStartup_DefaultsOnAndRoundTrips()
+    {
+        File.WriteAllText(_settingsPath, $$"""
+        {
+          "gseSavesPaths": "{{_gseSavesDir.Replace("\\", "\\\\")}}",
+          "gamesPaths": "C:\\Games",
+          "displayDuration": 7,
+          "recentAchievementsCount": 5
+        }
+        """);
+        Assert.True(new AppConfig(_settingsPath).OpenOverlayOnStartup);
+
+        var config = new AppConfig(_settingsPath);
+        config.UpdateConfigValue(nameof(SettingsData.OpenOverlayOnStartup), false);
+        Assert.False(new AppConfig(_settingsPath).OpenOverlayOnStartup);
+        config.SetGameExecutable("42", @"C:\Games\Hades\Hades.exe");
+        Assert.Equal(@"C:\Games\Hades\Hades.exe", new AppConfig(_settingsPath).GameExecutable("42"));
+        config.ClearGameExecutable("42");
+        Assert.Equal("", new AppConfig(_settingsPath).GameExecutable("42"));
+    }
+
+    [Fact]
     public void Load_ReadsExistingSettingsFile()
     {
         var data = new

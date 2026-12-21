@@ -40,6 +40,8 @@
   "useWebViewFallback": true,
   "useJinaReaderFallback": true,
   "useGameBackground": false,
+  "openOverlayOnStartup": true,
+  "gameExecutables": {},
   "gamepadPanelEnabled": true,
   "gamepadCombo": "ViewMenu",
   "gamepadHoldMs": 500,

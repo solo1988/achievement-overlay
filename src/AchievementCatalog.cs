@@ -39,6 +39,7 @@ public sealed class GameAchievementList
     public int TotalCount => Achievements.Count;
     public bool HasUnlocks => Achievements.Any(row => row.Earned);
     public long MostRecentUnlock => HasUnlocks ? Achievements.Where(row => row.Earned).Max(row => row.EarnedTime) : 0;
+    public long LastPlayedUtc { get; init; }
     public string Summary => AchievementCatalog.FormatSummary(EarnedCount, TotalCount);
     public string ListDetail => $"{Summary} · {AppId}";
 
@@ -46,7 +47,16 @@ public sealed class GameAchievementList
     {
         AppId = AppId,
         GameName = string.IsNullOrWhiteSpace(name) ? GameName : name.Trim(),
-        Achievements = Achievements
+        Achievements = Achievements,
+        LastPlayedUtc = LastPlayedUtc
+    };
+
+    public GameAchievementList WithLastPlayed(long utc) => new()
+    {
+        AppId = AppId,
+        GameName = GameName,
+        Achievements = Achievements,
+        LastPlayedUtc = utc
     };
 }
 
@@ -113,12 +123,10 @@ public static class AchievementCatalog
             .ToList();
 
     /// <summary>
-    /// Games with an unlock first, the one unlocked most recently at the top. Games with nothing
-    /// earned yet stay at the end, alphabetically.
+    /// Most recently launched or played first, then name, then appid.
     /// </summary>
     public static List<GameAchievementList> SortGames(IEnumerable<GameAchievementList> games) =>
-        games.OrderByDescending(game => game.HasUnlocks)
-            .ThenByDescending(game => game.MostRecentUnlock)
+        games.OrderByDescending(game => game.LastPlayedUtc > 0 ? game.LastPlayedUtc : game.MostRecentUnlock)
             .ThenBy(game => game.GameName, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(game => game.AppId, StringComparer.Ordinal)
             .ToList();
