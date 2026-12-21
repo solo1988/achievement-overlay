@@ -824,10 +824,16 @@ public class UiTextTests
         using var english = UiText.OverrideLanguage("en");
         Assert.Equal("recent achievements", UiText.T("recent achievements"));
 
+        // AsyncLocal follows ExecutionContext, and Thread.Start copies that context.
+        // Suppress the copy so this thread reads the process default, the same way a
+        // parallel test that never called OverrideLanguage does.
         string? other = null;
-        var thread = new Thread(() => other = UiText.T("recent achievements"));
-        thread.Start();
-        thread.Join();
+        using (ExecutionContext.SuppressFlow())
+        {
+            var thread = new Thread(() => other = UiText.T("recent achievements"));
+            thread.Start();
+            thread.Join();
+        }
 
         Assert.Equal("недавние достижения", other);
         Assert.Equal("recent achievements", UiText.T("recent achievements"));
