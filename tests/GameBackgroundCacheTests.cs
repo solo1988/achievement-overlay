@@ -29,9 +29,9 @@ public class GameBackgroundCacheTests
             var path = await cache.EnsureAsync("42", enabled: true);
             Assert.Equal(Path.Combine(root, "42", "background.jpg"), path);
             Assert.True(File.Exists(path));
-            Assert.Contains(GameBackgroundCache.AppDetailsUrl("42"), handler.Urls);
-            Assert.Contains("l=english", handler.Urls.Single(url => url.Contains("appdetails", StringComparison.Ordinal)));
-            Assert.Equal(GameBackgroundCache.CandidateUrls("42")[0], handler.Urls[0]);
+            Assert.Equal(GameBackgroundCache.AppDetailsUrl("42"), handler.Urls[0]);
+            Assert.Contains("l=english", handler.Urls[0]);
+            Assert.Equal(GameBackgroundCache.CandidateUrls("42")[0], handler.Urls[1]);
             Assert.Contains(handler.Urls, url => url.Contains("shared.fastly", StringComparison.Ordinal) && url.Contains(BackgroundHash, StringComparison.Ordinal));
             Assert.DoesNotContain(handler.Urls, url => url.Contains("cdn.akamai.steamstatic.com", StringComparison.Ordinal));
 
