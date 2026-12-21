@@ -38,6 +38,7 @@
   "screenshotFolder": "",
   "loadStrategeTips": true,
   "useWebViewFallback": true,
+  "useJinaReaderFallback": true,
   "gamepadPanelEnabled": true,
   "gamepadCombo": "ViewMenu",
   "gamepadHoldMs": 500,

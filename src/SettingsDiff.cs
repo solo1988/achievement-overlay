@@ -48,6 +48,7 @@ internal static class SettingsDiff
         AddIfChanged(changed, nameof(SettingsData.ScreenshotFolder), current.ScreenshotFolder ?? "", edited.ScreenshotFolder ?? "");
         AddIfChanged(changed, nameof(SettingsData.LoadStrategeTips), current.LoadStrategeTips, edited.LoadStrategeTips);
         AddIfChanged(changed, nameof(SettingsData.UseWebViewFallback), current.UseWebViewFallback, edited.UseWebViewFallback);
+        AddIfChanged(changed, nameof(SettingsData.UseJinaReaderFallback), current.UseJinaReaderFallback, edited.UseJinaReaderFallback);
         AddIfChanged(changed, nameof(SettingsData.GamepadPanelEnabled), current.GamepadPanelEnabled, edited.GamepadPanelEnabled);
         AddIfChanged(changed, nameof(SettingsData.GamepadCombo), current.GamepadCombo, edited.GamepadCombo);
         AddIfChanged(changed, nameof(SettingsData.GamepadHoldMs), current.GamepadHoldMs, edited.GamepadHoldMs);

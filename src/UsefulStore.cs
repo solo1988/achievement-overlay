@@ -67,7 +67,8 @@ public static class UsefulCollector
         CancellationToken cancellationToken = default,
         TimeSpan? pause = null,
         IWebViewHtmlFetcher? webView = null,
-        bool useWebViewFallback = true)
+        bool useWebViewFallback = true,
+        bool useJinaReaderFallback = true)
     {
         var document = UsefulStore.Load(root, appId);
         using var http = handler == null
@@ -80,7 +81,7 @@ public static class UsefulCollector
         var wait = pause ?? Gap;
         document.ResolvedUrls ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-        var master = await FirstPage(http, templates, overrides, document, appId, LinkTemplates.MapMaster, fields, firecrawlKey, webView, useWebViewFallback, cancellationToken);
+        var master = await FirstPage(http, templates, overrides, document, appId, LinkTemplates.MapMaster, fields, firecrawlKey, webView, useWebViewFallback, useJinaReaderFallback, cancellationToken);
         if (master.Html != null)
             document.MapMaster = UsefulSources.ParseMapMaster(master.Html).ToList();
 
@@ -89,8 +90,8 @@ public static class UsefulCollector
         var previousMaps = document.MapGenie
             .Where(card => card.Url.Contains("/maps/", StringComparison.OrdinalIgnoreCase))
             .ToList();
-        var genie = await FirstPage(http, templates, overrides, document, appId, LinkTemplates.MapGenie, fields, firecrawlKey, webView, useWebViewFallback, cancellationToken);
-        document.MapGenieChallenged = genie.Html == null && genie.Challenged;
+        var genie = await FirstPage(http, templates, overrides, document, appId, LinkTemplates.MapGenie, fields, firecrawlKey, webView, useWebViewFallback, useJinaReaderFallback, cancellationToken);
+        document.MapGenieChallenged = genie.Challenged;
         var parsedMaps = UsefulSources.ParseMapGenie(genie.Html ?? "", UsefulSources.MapGenieSlug(genie.Url), genie.Url).ToList();
         if (parsedMaps.Count > 0)
             document.MapGenie = parsedMaps;
@@ -103,14 +104,14 @@ public static class UsefulCollector
 
         if (wait > TimeSpan.Zero)
             await Task.Delay(wait, cancellationToken);
-        var pyx = await FirstPage(http, templates, overrides, document, appId, LinkTemplates.PowerPyx, fields, firecrawlKey, webView, useWebViewFallback, cancellationToken);
+        var pyx = await FirstPage(http, templates, overrides, document, appId, LinkTemplates.PowerPyx, fields, firecrawlKey, webView, useWebViewFallback, useJinaReaderFallback, cancellationToken);
         var guides = new List<GuideCard>();
         if (pyx.Html != null)
             guides.AddRange(UsefulSources.ParsePowerPyx(pyx.Html, fields.Game));
 
         if (wait > TimeSpan.Zero)
             await Task.Delay(wait, cancellationToken);
-        var stop = await FirstPage(http, templates, overrides, document, appId, LinkTemplates.StopGame, fields, firecrawlKey, webView, useWebViewFallback, cancellationToken);
+        var stop = await FirstPage(http, templates, overrides, document, appId, LinkTemplates.StopGame, fields, firecrawlKey, webView, useWebViewFallback, useJinaReaderFallback, cancellationToken);
         if (stop.Html != null)
             guides.AddRange(UsefulSources.ParseStopGame(stop.Html));
         if (stop.Url.Length > 0 && guides.All(card => !string.Equals(card.Url, stop.Url, StringComparison.OrdinalIgnoreCase)))
@@ -118,7 +119,7 @@ public static class UsefulCollector
 
         if (wait > TimeSpan.Zero)
             await Task.Delay(wait, cancellationToken);
-        var play = await FirstPage(http, templates, overrides, document, appId, LinkTemplates.Playground, fields, firecrawlKey, webView, useWebViewFallback, cancellationToken);
+        var play = await FirstPage(http, templates, overrides, document, appId, LinkTemplates.Playground, fields, firecrawlKey, webView, useWebViewFallback, useJinaReaderFallback, cancellationToken);
         if (play.Url.Length > 0)
         {
             guides.Add(new GuideCard { Title = "Playground", Url = play.Url, Source = LinkTemplates.Playground });
@@ -219,6 +220,7 @@ public static class UsefulCollector
         string? firecrawlKey,
         IWebViewHtmlFetcher? webView,
         bool useWebViewFallback,
+        bool useJinaReaderFallback,
         CancellationToken cancellationToken)
     {
         var template = LinkTemplates.TemplateFor(templates, source);
@@ -238,7 +240,7 @@ public static class UsefulCollector
         var challenged = false;
         foreach (var url in urls)
         {
-            var (status, body, finalUrl, sawChallenge) = await Fetch(http, url, source, firecrawlKey, webView, useWebViewFallback, cancellationToken);
+            var (status, body, finalUrl, sawChallenge) = await Fetch(http, url, source, firecrawlKey, webView, useWebViewFallback, useJinaReaderFallback, cancellationToken);
             challenged |= sawChallenge;
             if (status is < 200 or >= 300 || string.IsNullOrEmpty(body) || UsefulSources.IsClientChallenge(body))
                 continue;
@@ -256,23 +258,40 @@ public static class UsefulCollector
         string? firecrawlKey,
         IWebViewHtmlFetcher? webView,
         bool useWebViewFallback,
+        bool useJinaReaderFallback,
         CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(url))
             return (0, null, url, false);
+
+        int status;
+        string? body;
+        string finalUrl;
+        bool challenged;
         try
         {
             using var response = await http.GetAsync(url, cancellationToken);
-            var body = await response.Content.ReadAsStringAsync(cancellationToken);
-            var status = (int)response.StatusCode;
-            var finalUrl = response.RequestMessage?.RequestUri?.ToString() ?? url;
-            var challenged = IsChallenge(body);
+            body = await response.Content.ReadAsStringAsync(cancellationToken);
+            status = (int)response.StatusCode;
+            finalUrl = response.RequestMessage?.RequestUri?.ToString() ?? url;
+            challenged = IsChallenge(body);
             if (source == LinkTemplates.MapGenie)
                 Logger.Info($"MapGenie {url}: HTTP {status}, challenge={challenged}");
             if (status is >= 200 and < 300 && !challenged)
                 return (status, body, finalUrl, false);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            Logger.Warn($"Useful GET {url}: {ex.Message}");
+            return (0, null, url, false);
+        }
 
-            if (challenged && useWebViewFallback && webView != null)
+        if (!challenged)
+            return (status, null, finalUrl, false);
+
+        if (useWebViewFallback && webView != null)
+        {
+            try
             {
                 var rendered = await webView.FetchAsync(url, cancellationToken);
                 var webOk = rendered != null && !IsChallenge(rendered.Value.Html);
@@ -281,24 +300,58 @@ public static class UsefulCollector
                 if (webOk)
                     return (200, rendered!.Value.Html, rendered.Value.FinalUrl, true);
             }
-            else if (challenged && source == LinkTemplates.MapGenie)
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
-                Logger.Info($"MapGenie {url}: WebView2 skipped");
+                Logger.Warn($"MapGenie {url}: WebView2 failed: {ex.Message}");
             }
+        }
+        else if (source == LinkTemplates.MapGenie)
+        {
+            Logger.Info($"MapGenie {url}: WebView2 skipped");
+        }
 
-            if (string.IsNullOrWhiteSpace(firecrawlKey))
-                return (status, null, finalUrl, challenged);
-
-            var scraped = await Firecrawl(http, url, firecrawlKey, cancellationToken);
-            var fireOk = !string.IsNullOrEmpty(scraped) && !IsChallenge(scraped);
+        if (useJinaReaderFallback)
+        {
+            var jina = await ReadJina(http, url, cancellationToken);
+            var jinaOk = jina != null && !IsChallenge(jina);
             if (source == LinkTemplates.MapGenie)
-                Logger.Info($"MapGenie {url}: Firecrawl {(fireOk ? "succeeded" : "failed")}");
-            return fireOk ? (200, scraped, finalUrl, challenged) : (status, null, finalUrl, challenged);
+                Logger.Info($"MapGenie {url}: r.jina.ai {(jinaOk ? "succeeded" : "failed")} length={jina?.Length ?? 0}");
+            if (jinaOk)
+                return (200, jina, url, true);
+        }
+        else if (source == LinkTemplates.MapGenie)
+        {
+            Logger.Info($"MapGenie {url}: r.jina.ai skipped");
+        }
+
+        if (string.IsNullOrWhiteSpace(firecrawlKey))
+            return (status, null, url, true);
+
+        var scraped = await Firecrawl(http, url, firecrawlKey, cancellationToken);
+        var fireOk = !string.IsNullOrEmpty(scraped) && !IsChallenge(scraped);
+        if (source == LinkTemplates.MapGenie)
+            Logger.Info($"MapGenie {url}: Firecrawl {(fireOk ? "succeeded" : "failed")}");
+        return fireOk ? (200, scraped, url, true) : (status, null, url, true);
+    }
+
+    private static async Task<string?> ReadJina(HttpClient http, string url, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "https://r.jina.ai/" + url);
+            request.Headers.TryAddWithoutValidation("X-Return-Format", "html");
+            using var response = await http.SendAsync(request, cancellationToken);
+            var html = await response.Content.ReadAsStringAsync(cancellationToken);
+            var status = (int)response.StatusCode;
+            Logger.Info($"r.jina.ai {url}: HTTP {status}, length={html.Length}");
+            if (status is < 200 or >= 300 || IsChallenge(html))
+                return null;
+            return html;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            Logger.Warn($"Useful GET {url}: {ex.Message}");
-            return (0, null, url, false);
+            Logger.Warn($"r.jina.ai {url}: {ex.Message}");
+            return null;
         }
     }
 

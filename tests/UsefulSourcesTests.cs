@@ -247,7 +247,7 @@ public class MapGenieParseTests
             Assert.True(web.Calls > 0);
             Assert.DoesNotContain(challenge.Urls, url => url.Contains("firecrawl", StringComparison.OrdinalIgnoreCase));
             Assert.Contains(viaWeb.MapGenie, card => card.Title == "Mexico");
-            Assert.False(viaWeb.MapGenieChallenged);
+            Assert.True(viaWeb.MapGenieChallenged);
 
             var fireRoot = Path.Combine(root, "fire");
             Directory.CreateDirectory(fireRoot);
@@ -271,6 +271,112 @@ public class MapGenieParseTests
         finally
         {
             Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public async Task Collect_FallsThroughAWebViewTimeoutToJina_AndSkipsJinaWhenDisabled()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "jina-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var fields = new LinkFields("Death Stranding 2", "3280350", "");
+            var handler = new JinaHandler();
+            var web = new TimeoutWebView();
+            var found = await UsefulCollector.CollectAsync(
+                root,
+                "3280350",
+                fields,
+                null,
+                null,
+                null,
+                handler,
+                pause: TimeSpan.Zero,
+                webView: web,
+                useWebViewFallback: true,
+                useJinaReaderFallback: true);
+            Assert.True(web.Calls > 0);
+            Assert.True(handler.SawHtmlFormat);
+            Assert.Contains(handler.Urls, url => url.StartsWith("https://r.jina.ai/https://mapgenie.io/death-stranding-2", StringComparison.Ordinal));
+            Assert.True(found.MapGenieChallenged);
+            Assert.Contains(found.MapGenie, card => card.Title == "Australia");
+            Assert.DoesNotContain(found.MapGenie, card => card.Title == "Death Stranding");
+
+            var fireRoot = Path.Combine(root, "fire");
+            Directory.CreateDirectory(fireRoot);
+            var fire = new JinaHandler { FirecrawlHtml = RelatedHtml };
+            var skipped = await UsefulCollector.CollectAsync(
+                fireRoot,
+                "3280350",
+                fields,
+                null,
+                null,
+                "fc-key",
+                fire,
+                pause: TimeSpan.Zero,
+                webView: web,
+                useWebViewFallback: true,
+                useJinaReaderFallback: false);
+            Assert.DoesNotContain(fire.Urls, url => url.Contains("r.jina.ai", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(fire.Urls, url => url.Contains("firecrawl", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(skipped.MapGenie, card => card.Title == "Australia");
+            Assert.True(skipped.MapGenieChallenged);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    private const string RelatedHtml = """
+        <a class="card game-item" href="https://mapgenie.io/death-stranding-2/maps/australia"><h4 class="card-title">Australia</h4></a>
+        <a class="card game-item" href="https://mapgenie.io/death-stranding/maps/world"><h4 class="card-title">Death Stranding</h4></a>
+        """;
+
+    private sealed class TimeoutWebView : IWebViewHtmlFetcher
+    {
+        public int Calls { get; private set; }
+
+        public Task<(string FinalUrl, string Html)?> FetchAsync(string url, CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            throw new TaskCanceledException("WebView2 timed out");
+        }
+    }
+
+    private sealed class JinaHandler : HttpMessageHandler
+    {
+        public List<string> Urls { get; } = new();
+        public bool SawHtmlFormat { get; private set; }
+        public string? FirecrawlHtml { get; set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var url = request.RequestUri?.AbsoluteUri ?? "";
+            Urls.Add(url);
+            if (url.StartsWith("https://r.jina.ai/", StringComparison.OrdinalIgnoreCase))
+            {
+                SawHtmlFormat = request.Headers.TryGetValues("X-Return-Format", out var values)
+                    && values.Contains("html", StringComparer.OrdinalIgnoreCase);
+                return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent(RelatedHtml) });
+            }
+
+            if (url.Contains("firecrawl", StringComparison.OrdinalIgnoreCase) && FirecrawlHtml != null)
+            {
+                var json = "{\"data\":{\"html\":" + System.Text.Json.JsonSerializer.Serialize(FirecrawlHtml) + "}}";
+                return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent(json) });
+            }
+
+            if (url.Contains("mapgenie.io", StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                {
+                    Content = new StringContent("<html>Client Challenge</html>")
+                });
+            }
+
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NotFound) { Content = new StringContent("missing") });
         }
     }
 

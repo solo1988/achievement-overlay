@@ -87,6 +87,35 @@ public class AppConfigTests : IDisposable
     }
 
     [Fact]
+    public void UseJinaReaderFallback_RoundTripsAndDefaultsOnWhenOmitted()
+    {
+        File.WriteAllText(_settingsPath, $$"""
+        {
+          "gseSavesPaths": "{{_gseSavesDir.Replace("\\", "\\\\")}}",
+          "gamesPaths": "C:\\Games",
+          "displayDuration": 7,
+          "recentAchievementsCount": 5
+        }
+        """);
+        Assert.True(new AppConfig(_settingsPath).UseJinaReaderFallback);
+
+        File.WriteAllText(_settingsPath, $$"""
+        {
+          "gseSavesPaths": "{{_gseSavesDir.Replace("\\", "\\\\")}}",
+          "gamesPaths": "C:\\Games",
+          "displayDuration": 7,
+          "recentAchievementsCount": 5,
+          "useJinaReaderFallback": false
+        }
+        """);
+        var config = new AppConfig(_settingsPath);
+        Assert.False(config.UseJinaReaderFallback);
+        config.UpdateConfigValue(nameof(SettingsData.UseJinaReaderFallback), true);
+        Assert.True(new AppConfig(_settingsPath).UseJinaReaderFallback);
+        Assert.Contains("useJinaReaderFallback", File.ReadAllText(_settingsPath));
+    }
+
+    [Fact]
     public void Load_ReadsExistingSettingsFile()
     {
         var data = new
