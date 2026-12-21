@@ -32,7 +32,7 @@ public partial class OverlayPanelWindow : Window
     private readonly List<GameAchievementList> _games;
     private readonly string _screenshotRoot;
     private readonly bool _tipsEnabled;
-    private readonly int _libraryColumns = 4;
+    private int _coverColumns;
     private PanelNav _nav;
     private bool _fromLibrary;
     private bool _keyboard = true;
@@ -114,6 +114,7 @@ public partial class OverlayPanelWindow : Window
         }
 
         Loaded += (_, _) => PlayEntrance();
+        SizeChanged += OnPanelSizeChanged;
         PreviewKeyDown += OnKey;
         Render();
     }
@@ -288,7 +289,7 @@ public partial class OverlayPanelWindow : Window
 
         var previous = _nav;
         var count = _cards.Count;
-        var columns = _nav.Library ? _libraryColumns : 1;
+        var columns = _nav.Library ? LibraryColumnCount() : 1;
         var move = PanelNavigator.Apply(_nav, command, count, columns, _fromLibrary, DetailMaxScroll(), _focus.Count, PageSize());
         if (move.Close)
         {
@@ -780,13 +781,58 @@ public partial class OverlayPanelWindow : Window
         Detail.Children.Add(button);
     }
 
+    private void OnPanelSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (!_nav.Library || !_useGameBackground)
+            return;
+        if (LibraryColumnCount() != _coverColumns)
+            Render();
+    }
+
+    private double LibraryWidth()
+    {
+        if (CardScroll.ViewportWidth > 200)
+            return CardScroll.ViewportWidth;
+        if (ActualWidth > 200)
+            return Math.Max(400, ActualWidth - 160);
+        return 1280;
+    }
+
+    private int LibraryColumnCount()
+    {
+        if (!_useGameBackground)
+            return 4;
+        var width = LibraryWidth();
+        if (width >= 1500)
+            return 3;
+        if (width >= 960)
+            return 2;
+        return 1;
+    }
+
+    private double CoverTileWidth()
+    {
+        var columns = Math.Max(1, LibraryColumnCount());
+        return Math.Max(240, Math.Floor(LibraryWidth() / columns) - 14);
+    }
+
     private UIElement LibraryGrid()
     {
+        _coverColumns = LibraryColumnCount();
         var wrap = new WrapPanel();
         for (var i = 0; i < _cards.Count; i++)
         {
             var selected = i == _nav.Index;
             var card = _cards[i];
+            if (_useGameBackground && card.Game != null)
+            {
+                var tile = CoverTile(card, selected);
+                if (selected)
+                    _selected = tile;
+                wrap.Children.Add(tile);
+                continue;
+            }
+
             var body = new StackPanel();
             body.Children.Add(Label(card.Title, 16, true));
             body.Children.Add(Label(card.Subtitle, 12, false));
@@ -798,6 +844,107 @@ public partial class OverlayPanelWindow : Window
         }
 
         return wrap;
+    }
+
+    private Border CoverTile(OverlayCard card, bool selected)
+    {
+        var tileWidth = CoverTileWidth();
+        var imageHeight = tileWidth * 215 / 460;
+        var game = card.Game!;
+        var frame = new Grid { Width = tileWidth, Height = imageHeight };
+        var cover = new Image
+        {
+            Stretch = Stretch.UniformToFill,
+            Tag = game.AppId
+        };
+        var cached = _backgrounds.ExistingHeader(game.AppId);
+        if (cached != null)
+            cover.Source = LoadArt(cached);
+        else
+            _ = LoadHeaderAsync(game.AppId, cover);
+
+        frame.Children.Add(cover);
+        var footer = new Border
+        {
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Padding = new Thickness(12, 18, 12, 8),
+            Background = new LinearGradientBrush(
+                Color.FromArgb(0, 0x08, 0x0A, 0x10),
+                Color.FromArgb(0xE0, 0x08, 0x0A, 0x10),
+                90)
+        };
+        var text = new StackPanel();
+        var title = Label(card.Title, 15, true);
+        title.TextWrapping = TextWrapping.NoWrap;
+        title.TextTrimming = TextTrimming.CharacterEllipsis;
+        text.Children.Add(title);
+        text.Children.Add(Label($"{game.EarnedCount} / {game.TotalCount}", 12, false));
+        footer.Child = text;
+        frame.Children.Add(footer);
+
+        var tile = new Border
+        {
+            CornerRadius = new CornerRadius(12),
+            Margin = new Thickness(0, 0, 14, 14),
+            BorderThickness = new Thickness(selected ? 3 : 1),
+            BorderBrush = new SolidColorBrush(selected ? Colors.White : Color.FromArgb(0x55, 0xFF, 0xFF, 0xFF)),
+            Background = new SolidColorBrush(Color.FromArgb(0xCC, 0x10, 0x12, 0x18)),
+            ClipToBounds = true,
+            Child = frame
+        };
+        RoundClip(tile, 12);
+        return tile;
+    }
+
+    private static void RoundClip(FrameworkElement element, double radius)
+    {
+        element.SizeChanged += (_, _) =>
+        {
+            if (element.ActualWidth <= 0 || element.ActualHeight <= 0)
+                return;
+            element.Clip = new RectangleGeometry(
+                new Rect(0, 0, element.ActualWidth, element.ActualHeight),
+                radius,
+                radius);
+        };
+    }
+
+    private async Task LoadHeaderAsync(string appId, Image cover)
+    {
+        try
+        {
+            var path = await _backgrounds.EnsureHeaderAsync(appId, enabled: true).ConfigureAwait(false);
+            if (path == null)
+                return;
+            await Dispatcher.InvokeAsync(() =>
+            {
+                if (cover.Tag as string == appId)
+                    cover.Source = LoadArt(path);
+            });
+        }
+        catch (Exception ex) when (ex is IOException or NotSupportedException or InvalidOperationException)
+        {
+            Logger.Warn($"Game header {appId}: {ex.Message}");
+        }
+    }
+
+    private static BitmapImage? LoadArt(string path)
+    {
+        try
+        {
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.UriSource = new Uri(path);
+            image.EndInit();
+            image.Freeze();
+            return image;
+        }
+        catch (Exception ex) when (ex is IOException or NotSupportedException or InvalidOperationException)
+        {
+            Logger.Warn($"Game artwork: {ex.Message}");
+            return null;
+        }
     }
 
     private FrameworkElement AchievementVisual(OverlayCard card, bool selected)

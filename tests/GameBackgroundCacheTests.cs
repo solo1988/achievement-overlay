@@ -42,6 +42,35 @@ public class GameBackgroundCacheTests
             Assert.Null(await empty.EnsureAsync("7", enabled: true));
             Assert.Equal(first, missing.Urls.Count);
             Assert.False(File.Exists(empty.PathFor("7")));
+
+            var headers = new ArtHandler();
+            using var headerHttp = new HttpClient(headers);
+            var headerCache = new GameBackgroundCache(Path.Combine(root, "headers"), headerHttp);
+            Assert.Null(await headerCache.EnsureHeaderAsync("42", enabled: false));
+            Assert.Empty(headers.Urls);
+            var headerPath = await headerCache.EnsureHeaderAsync("42", enabled: true);
+            Assert.Equal(Path.Combine(root, "headers", "42", "header.jpg"), headerPath);
+            Assert.Equal(GameBackgroundCache.HeaderUrls("42")[0], headers.Urls[0]);
+            Assert.Single(headers.Urls);
+            Assert.Equal(headerPath, await headerCache.EnsureHeaderAsync("42", enabled: true));
+            Assert.Single(headers.Urls);
+
+            var fallback = new ArtHandler { FailFastlyHeader = true };
+            using var fallbackHttp = new HttpClient(fallback);
+            var fallbackCache = new GameBackgroundCache(Path.Combine(root, "fallback"), fallbackHttp);
+            var fallbackPath = await fallbackCache.EnsureHeaderAsync("42", enabled: true);
+            Assert.Equal(Path.Combine(root, "fallback", "42", "header.jpg"), fallbackPath);
+            Assert.Equal(GameBackgroundCache.HeaderUrls("42"), fallback.Urls);
+
+            var headerMiss = new ArtHandler { Mode = ArtHandler.Reply.NotImage };
+            using var headerMissHttp = new HttpClient(headerMiss);
+            var headerEmpty = new GameBackgroundCache(Path.Combine(root, "header-miss"), headerMissHttp);
+            Assert.Null(await headerEmpty.EnsureHeaderAsync("7", enabled: true));
+            var headerTries = headerMiss.Urls.Count;
+            Assert.Equal(GameBackgroundCache.HeaderUrls("7").Count, headerTries);
+            Assert.Null(await headerEmpty.EnsureHeaderAsync("7", enabled: true));
+            Assert.Equal(headerTries, headerMiss.Urls.Count);
+            Assert.False(File.Exists(headerEmpty.HeaderPathFor("7")));
         }
         finally
         {
@@ -54,6 +83,7 @@ public class GameBackgroundCacheTests
         public enum Reply { Fallback, NotImage }
 
         public Reply Mode { get; set; }
+        public bool FailFastlyHeader { get; set; }
         public List<string> Urls { get; } = new();
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -68,7 +98,9 @@ public class GameBackgroundCacheTests
                 });
             }
 
-            if (url.Contains("shared.fastly", StringComparison.Ordinal) && url.Contains("library_hero", StringComparison.Ordinal))
+            if (url.Contains("library_hero", StringComparison.Ordinal))
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+            if (FailFastlyHeader && url.Contains("shared.fastly", StringComparison.Ordinal) && url.Contains("header.jpg", StringComparison.Ordinal))
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
 
             var jpeg = new byte[] { 0xFF, 0xD8, 0xFF, 0x01, 0x02, 0x03 };

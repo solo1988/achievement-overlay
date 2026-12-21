@@ -5,7 +5,7 @@ using System.Net.Http;
 namespace AchievementOverlay;
 
 /// <summary>
-/// One Steam artwork file per game, under <c>cache/&lt;appid&gt;/background.jpg</c>.
+/// Steam artwork per game, under <c>cache/&lt;appid&gt;/background.jpg</c> and <c>header.jpg</c>.
 /// A miss is remembered for the rest of the session so a missing picture is not requested again.
 /// </summary>
 public sealed class GameBackgroundCache
@@ -30,7 +30,15 @@ public sealed class GameBackgroundCache
         $"https://cdn.akamai.steamstatic.com/steam/apps/{appId}/header.jpg"
     ];
 
+    public static IReadOnlyList<string> HeaderUrls(string appId) =>
+    [
+        $"https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{appId}/header.jpg",
+        $"https://cdn.akamai.steamstatic.com/steam/apps/{appId}/header.jpg"
+    ];
+
     public string PathFor(string appId) => Path.Combine(_root, appId, "background.jpg");
+
+    public string HeaderPathFor(string appId) => Path.Combine(_root, appId, "header.jpg");
 
     public string? Existing(string appId)
     {
@@ -40,32 +48,49 @@ public sealed class GameBackgroundCache
         return File.Exists(path) ? path : null;
     }
 
+    public string? ExistingHeader(string appId)
+    {
+        if (string.IsNullOrWhiteSpace(appId))
+            return null;
+        var path = HeaderPathFor(appId);
+        return File.Exists(path) ? path : null;
+    }
+
     /// <summary>Returns the cached path. Makes no request when <paramref name="enabled"/> is false.</summary>
     public Task<string?> EnsureAsync(string appId, bool enabled, CancellationToken cancellationToken = default)
+        => EnsureFileAsync(appId, enabled, header: false, cancellationToken);
+
+    /// <summary>Caches <c>header.jpg</c>. Makes no request when <paramref name="enabled"/> is false.</summary>
+    public Task<string?> EnsureHeaderAsync(string appId, bool enabled, CancellationToken cancellationToken = default)
+        => EnsureFileAsync(appId, enabled, header: true, cancellationToken);
+
+    private Task<string?> EnsureFileAsync(string appId, bool enabled, bool header, CancellationToken cancellationToken)
     {
         if (!enabled || string.IsNullOrWhiteSpace(appId) || !appId.All(char.IsAsciiDigit))
             return Task.FromResult<string?>(null);
 
-        var existing = Existing(appId);
+        var existing = header ? ExistingHeader(appId) : Existing(appId);
         if (existing != null)
             return Task.FromResult<string?>(existing);
-        if (_missing.ContainsKey(appId))
+        var key = (header ? "header:" : "background:") + appId;
+        if (_missing.ContainsKey(key))
             return Task.FromResult<string?>(null);
 
-        return _inflight.GetOrAdd(appId, id => DownloadAsync(id, cancellationToken));
+        return _inflight.GetOrAdd(key, _ => DownloadAsync(appId, header, cancellationToken));
     }
 
-    private async Task<string?> DownloadAsync(string appId, CancellationToken cancellationToken)
+    private async Task<string?> DownloadAsync(string appId, bool header, CancellationToken cancellationToken)
     {
+        var key = (header ? "header:" : "background:") + appId;
         try
         {
-            foreach (var url in CandidateUrls(appId))
+            foreach (var url in header ? HeaderUrls(appId) : CandidateUrls(appId))
             {
                 var bytes = await TryDownload(url, cancellationToken).ConfigureAwait(false);
                 if (bytes == null)
                     continue;
 
-                var path = PathFor(appId);
+                var path = header ? HeaderPathFor(appId) : PathFor(appId);
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 var temporary = path + ".tmp";
                 await File.WriteAllBytesAsync(temporary, bytes, cancellationToken).ConfigureAwait(false);
@@ -73,7 +98,7 @@ public sealed class GameBackgroundCache
                 return path;
             }
 
-            _missing[appId] = 0;
+            _missing[key] = 0;
             return null;
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException)
@@ -83,7 +108,7 @@ public sealed class GameBackgroundCache
         }
         finally
         {
-            _inflight.TryRemove(appId, out _);
+            _inflight.TryRemove(key, out _);
         }
     }
 
