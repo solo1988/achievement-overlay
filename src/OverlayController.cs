@@ -46,9 +46,22 @@ public sealed class OverlayController : IDisposable
         _store = store;
         _freezeFile = Path.Combine(AppContext.BaseDirectory, "panel-suspend.pid");
         Recover();
-        AppDomain.CurrentDomain.UnhandledException += (_, _) => Resume("unhandled");
-        System.Windows.Application.Current.DispatcherUnhandledException += (_, _) => Resume("dispatcher");
-        System.Windows.Forms.Application.ThreadException += (_, _) => Resume("thread");
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            Logger.Error(e.ExceptionObject?.ToString() ?? "Unhandled exception");
+            Resume("unhandled");
+        };
+        System.Windows.Application.Current.DispatcherUnhandledException += (_, e) =>
+        {
+            Logger.Error(e.Exception.ToString());
+            e.Handled = true;
+            Resume("dispatcher");
+        };
+        System.Windows.Forms.Application.ThreadException += (_, e) =>
+        {
+            Logger.Error(e.Exception.ToString());
+            Resume("thread");
+        };
         _watchdog = new System.Threading.Timer(_ =>
         {
             if (_window == null && _freeze.SuspendedPid != null)

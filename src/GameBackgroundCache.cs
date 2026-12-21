@@ -97,13 +97,24 @@ public sealed class GameBackgroundCache
         try
         {
             var bytes = File.ReadAllBytes(path);
-            if (!IsWebp(bytes, null))
+            if (IsWebp(bytes, null))
+            {
+                var jpeg = ForBitmapImage(bytes, "image/webp");
+                if (jpeg == null)
+                {
+                    File.Delete(path);
+                    return null;
+                }
+
+                File.WriteAllBytes(path, jpeg);
+                bytes = jpeg;
+            }
+
+            if (IsJpegOrPng(bytes))
                 return path;
-            var jpeg = ForBitmapImage(bytes, "image/webp");
-            if (jpeg == null)
-                return path;
-            File.WriteAllBytes(path, jpeg);
-            return path;
+
+            File.Delete(path);
+            return null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -268,13 +279,13 @@ public sealed class GameBackgroundCache
             && bytes[8] == (byte)'W' && bytes[9] == (byte)'E' && bytes[10] == (byte)'B' && bytes[11] == (byte)'P';
     }
 
-    public static bool LooksLikeImage(byte[] bytes)
+    public static bool LooksLikeImage(byte[] bytes) => IsJpegOrPng(bytes) || IsWebp(bytes, null);
+
+    public static bool IsJpegOrPng(byte[] bytes)
     {
         if (bytes.Length >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF)
             return true;
-        if (bytes.Length >= 8 && bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47)
-            return true;
-        return IsWebp(bytes, null);
+        return bytes.Length >= 8 && bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47;
     }
 
     private static void AddMirrors(List<string> urls, string? url)

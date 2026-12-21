@@ -64,7 +64,7 @@ public sealed class SteamStoreDetailsCache
         {
             return Parse(File.ReadAllText(path), appId);
         }
-        catch (Exception ex) when (ex is IOException or JsonException)
+        catch (Exception ex)
         {
             Logger.Warn($"Store details '{path}': {ex.Message}");
             return null;
@@ -112,6 +112,8 @@ public sealed class SteamStoreDetailsCache
         try
         {
             using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+                return null;
             if (!doc.RootElement.TryGetProperty(appId.Trim(), out var entry))
                 return null;
             if (!entry.TryGetProperty("success", out var success) || success.ValueKind != JsonValueKind.True)
@@ -131,8 +133,9 @@ public sealed class SteamStoreDetailsCache
                 Movies = ReadMovies(data)
             };
         }
-        catch (JsonException)
+        catch (Exception ex)
         {
+            Logger.Warn($"Store details parse {appId}: {ex.Message}");
             return null;
         }
     }
@@ -155,14 +158,26 @@ public sealed class SteamStoreDetailsCache
             }
 
             if (details == null || json == null)
+            {
+                Logger.Warn($"Store details {appId}: could not load");
                 return null;
+            }
 
-            var path = JsonPath(appId);
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            await File.WriteAllTextAsync(path, json, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                var path = JsonPath(appId);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                await File.WriteAllTextAsync(path, json, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn($"Store details {appId}: could not write cache ({ex.Message})");
+            }
+
+            Logger.Info($"Store details {appId}: loaded ({details.Screenshots.Count} screenshots, {details.Movies.Count} movies)");
             return details;
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException)
+        catch (Exception ex)
         {
             Logger.Warn($"Store details {appId}: {ex.Message}");
             return null;
@@ -190,7 +205,7 @@ public sealed class SteamStoreDetailsCache
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(TimeSpan.FromSeconds(8));
+            timeout.CancelAfter(TimeSpan.FromSeconds(15));
             using var response = await _http.GetAsync(url, timeout.Token).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
                 return null;

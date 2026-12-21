@@ -49,6 +49,7 @@ public partial class OverlayPanelWindow
         _nav = new PanelNav(false, PanelTab.Achievements, 0, 0, _openingFilter, Section: PanelSection.Overview, Shelf: _nav.Shelf);
         _overview = null;
         _overviewAppId = null;
+        _overviewFailedAppId = null;
         _mediaIndex = 0;
     }
 
@@ -57,23 +58,44 @@ public partial class OverlayPanelWindow
         tile.Cursor = System.Windows.Input.Cursors.Hand;
         tile.MouseEnter += (_, _) =>
         {
-            _hoverAppId = appId;
-            HighlightLibraryTile(tile, selected: index == _nav.Index, hover: true);
-            RefreshGameArt();
+            try
+            {
+                _hoverAppId = appId;
+                HighlightLibraryTile(tile, selected: index == _nav.Index, hover: true);
+                RefreshGameArt();
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"Library hover: {ex}");
+            }
         };
         tile.MouseLeave += (_, _) =>
         {
-            if (_hoverAppId == appId)
-                _hoverAppId = null;
-            HighlightLibraryTile(tile, selected: index == _nav.Index, hover: false);
-            RefreshGameArt();
+            try
+            {
+                if (_hoverAppId == appId)
+                    _hoverAppId = null;
+                HighlightLibraryTile(tile, selected: index == _nav.Index, hover: false);
+                RefreshGameArt();
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"Library hover: {ex}");
+            }
         };
         tile.MouseLeftButtonUp += (_, args) =>
         {
-            args.Handled = true;
-            _nav = _nav with { Index = index };
-            ActivateCard();
-            Render();
+            try
+            {
+                args.Handled = true;
+                _nav = _nav with { Index = index };
+                ActivateCard();
+                Render();
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"Library click: {ex}");
+            }
         };
     }
 
@@ -88,6 +110,19 @@ public partial class OverlayPanelWindow
 
     private UIElement OverviewPane()
     {
+        try
+        {
+            return OverviewPaneCore();
+        }
+        catch (Exception ex)
+        {
+            Logger.Error($"Overview: {ex}");
+            return Label(UiText.T("Could not load Steam store details"), 16, true);
+        }
+    }
+
+    private UIElement OverviewPaneCore()
+    {
         var game = CurrentGame();
         var root = new StackPanel();
         if (game == null)
@@ -95,7 +130,7 @@ public partial class OverlayPanelWindow
 
         var exe = _launcher?.ResolveExe(game.AppId, game.GameName);
         var actions = new WrapPanel { Margin = new Thickness(0, 0, 0, 12) };
-        var play = ActionButton(UiText.T("Play"), !string.IsNullOrEmpty(exe));
+        var play = ActionButton(UiText.T("Play"), !string.IsNullOrEmpty(exe), primary: true);
         play.Click += (_, _) =>
         {
             if (_launcher?.Launch(game.AppId, game.GameName) == true)
@@ -125,9 +160,29 @@ public partial class OverlayPanelWindow
 
         var details = _overviewAppId == game.AppId ? _overview : _store.Existing(game.AppId);
         if (details != null)
+        {
             _overview = details;
+            _overviewAppId = game.AppId;
+            _overviewFailedAppId = null;
+        }
+        else if (_overviewFailedAppId == game.AppId)
+        {
+            root.Children.Add(Label(UiText.T("Could not load Steam store details"), 15, true));
+            var retry = ActionButton(UiText.T("Retry"), true);
+            retry.Click += (_, _) =>
+            {
+                _overviewFailedAppId = null;
+                _ = LoadOverviewAsync(game.AppId);
+                Render();
+            };
+            root.Children.Add(retry);
+        }
         else
-            _ = LoadOverviewAsync(game.AppId);
+        {
+            root.Children.Add(Label(UiText.T("Loading from Steam…"), 15, false));
+            if (_overviewLoadingAppId != game.AppId)
+                _ = LoadOverviewAsync(game.AppId);
+        }
 
         var meta = new List<string>();
         if (details != null)
@@ -293,21 +348,35 @@ public partial class OverlayPanelWindow
 
     private async Task LoadOverviewAsync(string appId)
     {
+        _overviewLoadingAppId = appId;
         try
         {
             var details = await _store.EnsureAsync(appId).ConfigureAwait(false);
             await Dispatcher.InvokeAsync(() =>
             {
+                if (_overviewLoadingAppId == appId)
+                    _overviewLoadingAppId = null;
                 if (_game?.AppId != appId || _nav.Section != PanelSection.Overview)
                     return;
                 _overview = details;
-                _overviewAppId = appId;
+                _overviewAppId = details == null ? null : appId;
+                _overviewFailedAppId = details == null ? appId : null;
                 Render();
             });
         }
         catch (Exception ex)
         {
-            Logger.Warn($"Overview {appId}: {ex.Message}");
+            Logger.Error($"Overview {appId}: {ex}");
+            await Dispatcher.InvokeAsync(() =>
+            {
+                if (_overviewLoadingAppId == appId)
+                    _overviewLoadingAppId = null;
+                if (_game?.AppId == appId && _nav.Section == PanelSection.Overview)
+                {
+                    _overviewFailedAppId = appId;
+                    Render();
+                }
+            });
         }
     }
 
@@ -322,20 +391,63 @@ public partial class OverlayPanelWindow
                 return;
             await Dispatcher.InvokeAsync(() => image.Source = LoadArt(path));
         }
-        catch (Exception ex) when (ex is IOException or NotSupportedException or InvalidOperationException)
+        catch (Exception ex)
         {
-            Logger.Warn($"Overview media {appId}: {ex.Message}");
+            Logger.Error($"Overview media {appId}: {ex}");
         }
     }
 
-    private static System.Windows.Controls.Button ActionButton(string text, bool enabled) => new()
+    private static System.Windows.Controls.Button ActionButton(string text, bool enabled, bool primary = false)
     {
-        Content = text,
-        Margin = new Thickness(0, 0, 8, 8),
-        Padding = new Thickness(14, 6, 14, 6),
-        IsEnabled = enabled,
-        Cursor = enabled ? System.Windows.Input.Cursors.Hand : System.Windows.Input.Cursors.Arrow
-    };
+        var play = primary;
+        var button = new System.Windows.Controls.Button
+        {
+            Content = text,
+            Margin = new Thickness(0, 0, 10, 8),
+            Padding = play ? new Thickness(28, 11, 28, 11) : new Thickness(20, 11, 20, 11),
+            FontSize = play ? 15 : 14,
+            FontWeight = play ? FontWeights.SemiBold : FontWeights.Normal,
+            IsEnabled = enabled,
+            Cursor = enabled ? System.Windows.Input.Cursors.Hand : System.Windows.Input.Cursors.Arrow,
+            Foreground = play ? new SolidColorBrush(Color.FromRgb(0x11, 0x13, 0x18)) : Brushes.White,
+            Background = play
+                ? new SolidColorBrush(Color.FromArgb(enabled ? (byte)0xF2 : (byte)0x66, 0xFF, 0xFF, 0xFF))
+                : new SolidColorBrush(Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF)),
+            BorderBrush = play ? Brushes.Transparent : new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF)),
+            BorderThickness = new Thickness(play ? 0 : 1)
+        };
+        button.Template = PillTemplate();
+        button.MouseEnter += (_, _) =>
+        {
+            if (!button.IsEnabled)
+                return;
+            button.Background = play
+                ? Brushes.White
+                : new SolidColorBrush(Color.FromArgb(0x3B, 0xFF, 0xFF, 0xFF));
+        };
+        button.MouseLeave += (_, _) =>
+        {
+            button.Background = play
+                ? new SolidColorBrush(Color.FromArgb(button.IsEnabled ? (byte)0xF2 : (byte)0x66, 0xFF, 0xFF, 0xFF))
+                : new SolidColorBrush(Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF));
+        };
+        return button;
+    }
+
+    private static ControlTemplate PillTemplate()
+    {
+        var border = new FrameworkElementFactory(typeof(Border));
+        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(22));
+        border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(System.Windows.Controls.Control.BackgroundProperty));
+        border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(System.Windows.Controls.Control.BorderBrushProperty));
+        border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(System.Windows.Controls.Control.BorderThicknessProperty));
+        border.SetValue(Border.PaddingProperty, new TemplateBindingExtension(System.Windows.Controls.Control.PaddingProperty));
+        var content = new FrameworkElementFactory(typeof(ContentPresenter));
+        content.SetValue(FrameworkElement.HorizontalAlignmentProperty, System.Windows.HorizontalAlignment.Center);
+        content.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        border.AppendChild(content);
+        return new ControlTemplate(typeof(System.Windows.Controls.Button)) { VisualTree = border };
+    }
 
     private static List<MediaItem> MediaItems(SteamStoreDetails? details)
     {

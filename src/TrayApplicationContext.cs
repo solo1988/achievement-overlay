@@ -171,7 +171,7 @@ public sealed class TrayApplicationContext : ApplicationContext
         _launcher = new OverlayLauncher(_config, _launchHistory, () => _gameCache.GetAll().ToList());
         var store = new SteamStoreDetailsCache(
             Path.Combine(AppContext.BaseDirectory, "cache"),
-            new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(8) });
+            new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(15) });
         _panel = new OverlayController(
             _config,
             LoadPanelGames,

@@ -43,6 +43,9 @@ public static class UiText
         Pair("Change .exe", "Изменить .exe");
         Pair("Reset .exe", "Сбросить .exe");
         Pair("No executable", "Нет .exe");
+        Pair("Loading from Steam…", "Загрузка данных из Steam…");
+        Pair("Could not load Steam store details", "Не удалось загрузить описание из Steam");
+        Pair("Retry", "Повторить");
         Pair("Close", "Закрыть");
         Pair("Runs the overlay in the tray at sign-in. Kept in the registry rather than in config.json.", "Запускает программу в трее при входе. Хранится в реестре, а не в config.json.");
         Pair("Show recent achievements", "Недавние достижения");

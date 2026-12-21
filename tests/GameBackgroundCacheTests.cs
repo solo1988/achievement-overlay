@@ -139,6 +139,30 @@ public class GameBackgroundCacheTests
     }
 
     [Fact]
+    public void Ready_DeletesACorruptCachedImage()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "art-corrupt-" + Guid.NewGuid().ToString("N"));
+        var folder = Path.Combine(root, "42");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var path = Path.Combine(folder, "background.jpg");
+            File.WriteAllBytes(path, [0x00, 0x01, 0x02, 0x03]);
+            using var http = new HttpClient(new ArtHandler());
+            var cache = new GameBackgroundCache(root, http);
+            Assert.Null(cache.Existing("42"));
+            Assert.False(File.Exists(path));
+
+            File.WriteAllBytes(path, [0xFF, 0xD8, 0xFF, 0x01]);
+            Assert.Equal(path, cache.Existing("42"));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
     public void Parse_ReadsEnglishAppDetailsAndMirrorsAkamaiOntoFastly()
     {
         var art = StoreArt.Parse(ArtHandler.DetailsJson("3280350"), "3280350");

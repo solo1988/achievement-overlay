@@ -84,6 +84,66 @@ public class LauncherTests
     }
 
     [Fact]
+    public void GameExecutableFinder_IgnoresGeneratorFolders()
+    {
+        Assert.True(GameExecutableFinder.IsGeneratorPath(@"C:\Tools\GENERATE_ACHIEVS\Hades\steam_settings\achievements.json"));
+        Assert.True(GameExecutableFinder.IsGeneratorPath(@"D:\generate_emu_config\_OUTPUT\Hades"));
+        Assert.False(GameExecutableFinder.IsGeneratorPath(@"C:\Games\Hades"));
+        Assert.True(GameExecutableFinder.IsRejected("generate_emu_config"));
+        Assert.True(GameExecutableFinder.IsRejected("generate_achievs"));
+
+        var scratch = Path.Combine(Path.GetTempPath(), "gen-" + Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(scratch, "GENERATE_ACHIEVS", "Hades");
+        Directory.CreateDirectory(root);
+        try
+        {
+            File.WriteAllBytes(Path.Combine(root, "Hades.exe"), new byte[4000]);
+            Assert.Null(GameExecutableFinder.Find(root, "Hades"));
+        }
+        finally
+        {
+            Directory.Delete(scratch, true);
+        }
+    }
+
+    [Fact]
+    public void OverlayLauncher_IgnoresGeneratorMetadataUnlessTheUserPickedAnExe()
+    {
+        var scratch = Path.Combine(Path.GetTempPath(), "launch-exe-" + Guid.NewGuid().ToString("N"));
+        var generator = Path.Combine(scratch, "generate_emu_config", "_OUTPUT", "Hades");
+        var real = Path.Combine(scratch, "Games", "Hades");
+        Directory.CreateDirectory(Path.Combine(generator, "steam_settings"));
+        Directory.CreateDirectory(real);
+        File.WriteAllBytes(Path.Combine(real, "Hades.exe"), new byte[4000]);
+        var settings = Path.Combine(scratch, "config.json");
+        File.WriteAllText(settings, """{"gseSavesPaths":"%appdata%\\GSE Saves","gamesPaths":"C:\\Games","displayDuration":7,"recentAchievementsCount":5}""");
+        try
+        {
+            var config = new AppConfig(settings);
+            var history = new LaunchHistory(Path.Combine(scratch, "launch-history.json"));
+            var generatorOnly = new OverlayLauncher(config, history, () =>
+            [
+                new GameInfo
+                {
+                    AppId = "1145360",
+                    GameName = "Hades",
+                    MetadataPath = Path.Combine(generator, "steam_settings", "achievements.json"),
+                    SettingsDirs = [Path.Combine(generator, "steam_settings")]
+                }
+            ]);
+            Assert.Null(generatorOnly.ResolveExe("1145360", "Hades"));
+
+            var manual = Path.Combine(real, "Hades.exe");
+            generatorOnly.SetManualExe("1145360", manual);
+            Assert.Equal(manual, generatorOnly.ResolveExe("1145360", "Hades"));
+        }
+        finally
+        {
+            Directory.Delete(scratch, true);
+        }
+    }
+
+    [Fact]
     public void SteamHtml_TurnsStoreMarkupIntoParagraphs()
     {
         var text = SteamHtml.ToPlainText("<p>Hello&nbsp;world</p><ul><li>One</li><li>Two</li></ul>");
@@ -134,6 +194,35 @@ public class LauncherTests
         {
             Directory.Delete(root, true);
         }
+    }
+
+    [Fact]
+    public async Task SteamStoreDetailsCache_ReturnsParsedDetailsWhenTheCacheWriteFails()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "store-write-" + Guid.NewGuid().ToString("N"));
+        File.WriteAllText(root, "not a directory");
+        try
+        {
+            var handler = new StoreHandler();
+            using var http = new HttpClient(handler);
+            var cache = new SteamStoreDetailsCache(root, http);
+            var details = await cache.EnsureAsync("42");
+            Assert.NotNull(details);
+            Assert.Equal("Коротко", details!.ShortDescription);
+            Assert.False(File.Exists(cache.JsonPath("42")));
+        }
+        finally
+        {
+            File.Delete(root);
+        }
+    }
+
+    [Fact]
+    public void SteamStoreDetailsCache_RejectsInvalidJson()
+    {
+        Assert.Null(SteamStoreDetailsCache.Parse("[]", "42"));
+        Assert.Null(SteamStoreDetailsCache.Parse("{", "42"));
+        Assert.Null(SteamStoreDetailsCache.Parse("{\"42\":{\"success\":true}}", "42"));
     }
 
     [Fact]

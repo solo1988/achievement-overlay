@@ -30,6 +30,12 @@ public sealed class OverlayLauncher
             return cached;
 
         var info = _games().FirstOrDefault(game => string.Equals(game.AppId, appId, StringComparison.Ordinal));
+        if (info != null && GameExecutableFinder.IsGeneratorPath(info.MetadataPath))
+        {
+            _scanned[appId] = null;
+            return null;
+        }
+
         var root = info == null ? null : RunningGame.InstallRoot(info.GameName, info.MetadataPath);
         var found = GameExecutableFinder.Find(root, string.IsNullOrWhiteSpace(gameName) ? info?.GameName : gameName);
         _scanned[appId] = found;
