@@ -129,13 +129,14 @@ public partial class OverlayPanelWindow
             return root;
 
         var exe = _launcher?.ResolveExe(game.AppId, game.GameName);
-        var actions = new WrapPanel { Margin = new Thickness(0, 0, 0, 12) };
-        var play = ActionButton(UiText.T("Play"), !string.IsNullOrEmpty(exe), primary: true);
-        play.Click += (_, _) =>
-        {
-            if (_launcher?.Launch(game.AppId, game.GameName) == true)
-                Dismissed?.Invoke();
-        };
+        var hero = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
+        var cover = OverviewCover(game);
+        DockPanel.SetDock(cover, Dock.Left);
+        hero.Children.Add(cover);
+        var actions = new WrapPanel { Margin = new Thickness(16, 8, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        var playLabel = _keyboard ? UiText.T("Play") : "[X] " + UiText.T("Play");
+        var play = ActionButton(playLabel, !string.IsNullOrEmpty(exe), primary: true);
+        play.Click += (_, _) => LaunchCurrentGame();
         actions.Children.Add(play);
 
         var choose = ActionButton(_launcher?.HasManualExe(game.AppId) == true ? UiText.T("Change .exe") : UiText.T("Choose .exe"), true);
@@ -153,7 +154,8 @@ public partial class OverlayPanelWindow
             actions.Children.Add(reset);
         }
 
-        root.Children.Add(actions);
+        hero.Children.Add(actions);
+        root.Children.Add(hero);
         root.Children.Add(Label(
             string.IsNullOrEmpty(exe) ? UiText.T("No executable") : exe,
             13, false));
@@ -203,6 +205,11 @@ public partial class OverlayPanelWindow
         meta.Add(game.Summary);
         root.Children.Add(Label(string.Join("   ", meta), 14, false));
 
+        if (!string.IsNullOrWhiteSpace(details?.ShortDescription))
+            root.Children.Add(Label(details.ShortDescription, 16, true));
+        if (!string.IsNullOrWhiteSpace(details?.About))
+            root.Children.Add(Label(details.About, 14, false));
+
         try
         {
             root.Children.Add(MediaViewer(game, details));
@@ -212,12 +219,44 @@ public partial class OverlayPanelWindow
             Logger.Error($"Overview media viewer: {ex}");
         }
 
-        if (!string.IsNullOrWhiteSpace(details?.ShortDescription))
-            root.Children.Add(Label(details.ShortDescription, 16, true));
-        if (!string.IsNullOrWhiteSpace(details?.About))
-            root.Children.Add(Label(details.About, 14, false));
-
         return root;
+    }
+
+    private FrameworkElement OverviewCover(GameAchievementList game)
+    {
+        var frame = new Border
+        {
+            Width = 230,
+            Height = 108,
+            CornerRadius = new CornerRadius(12),
+            Background = new SolidColorBrush(Color.FromArgb(0xCC, 0x10, 0x12, 0x18)),
+            ClipToBounds = true,
+            Margin = new Thickness(0, 0, 4, 0)
+        };
+        var image = new Image { Stretch = Stretch.UniformToFill };
+        frame.Child = image;
+        var cached = _backgrounds.ExistingHeader(game.AppId);
+        if (cached != null)
+            image.Source = LoadArt(cached);
+        else
+            _ = LoadOverviewCoverAsync(game.AppId, image);
+        RoundClip(frame, 12);
+        return frame;
+    }
+
+    private async Task LoadOverviewCoverAsync(string appId, Image image)
+    {
+        try
+        {
+            var path = await _backgrounds.EnsureHeaderAsync(appId, enabled: true).ConfigureAwait(false);
+            if (path == null)
+                return;
+            await Dispatcher.InvokeAsync(() => image.Source = LoadArt(path));
+        }
+        catch (Exception ex)
+        {
+            Logger.Error($"Overview cover {appId}: {ex}");
+        }
     }
 
     internal UIElement MediaViewer(GameAchievementList game, SteamStoreDetails? details)
@@ -234,6 +273,12 @@ public partial class OverlayPanelWindow
         stage.Children.Add(image);
         _ = LoadMediaImageAsync(game.AppId, current.PreviewUrl, current.FileStem + "-preview.jpg", image);
 
+        stage.Cursor = System.Windows.Input.Cursors.Hand;
+        stage.MouseLeftButtonUp += (_, args) =>
+        {
+            args.Handled = true;
+            OpenSelectedMedia();
+        };
         if (current.Movie != null)
         {
             var play = new System.Windows.Controls.Button
@@ -303,7 +348,10 @@ public partial class OverlayPanelWindow
             {
                 args.Handled = true;
                 _mediaIndex = index;
-                Render();
+                if (items[index].Movie == null)
+                    OpenSelectedMedia();
+                else
+                    Render();
             };
             strip.Children.Add(thumb);
         }
@@ -330,8 +378,15 @@ public partial class OverlayPanelWindow
             url = movie.Hls;
         if (string.IsNullOrWhiteSpace(url))
             return;
+        CloseTrailer();
         var player = new SteamVideoPlayerWindow(movie.Name, url) { Owner = this };
-        player.ShowDialog();
+        _trailer = player;
+        player.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_trailer, player))
+                _trailer = null;
+        };
+        player.Show();
     }
 
     private void ChooseExecutable(GameAchievementList game)

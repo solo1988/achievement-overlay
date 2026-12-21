@@ -52,6 +52,7 @@ public class ComboDetectorTests
     {
         var edges = ComboDetector.Edges(GamepadButtons.None, GamepadButtons.A);
         Assert.Equal(new[] { PanelCommand.Confirm }, edges);
+        Assert.Equal(new[] { PanelCommand.PlayGame }, ComboDetector.Edges(GamepadButtons.None, GamepadButtons.X));
         Assert.Equal(new[] { PanelCommand.NextLink }, ComboDetector.Edges(GamepadButtons.None, GamepadButtons.Y));
         Assert.Empty(ComboDetector.Edges(GamepadButtons.A, GamepadButtons.A));
 

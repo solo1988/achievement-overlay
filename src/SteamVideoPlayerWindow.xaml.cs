@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.IO;
 using System.Reflection;
 using System.Windows;
@@ -8,6 +9,7 @@ namespace AchievementOverlay;
 public partial class SteamVideoPlayerWindow : Window
 {
     private readonly string _hlsUrl;
+    private bool _stopped;
 
     public SteamVideoPlayerWindow(string title, string hlsUrl)
     {
@@ -16,6 +18,8 @@ public partial class SteamVideoPlayerWindow : Window
         TitleText.Text = title;
         CloseButton.Content = UiText.T("Close");
         Loaded += async (_, _) => await StartAsync();
+        Closing += OnClosing;
+        Closed += (_, _) => DisposePlayer();
         PreviewKeyDown += (_, e) =>
         {
             if (e.Key == Key.Escape)
@@ -31,6 +35,8 @@ public partial class SteamVideoPlayerWindow : Window
         try
         {
             await Player.EnsureCoreWebView2Async();
+            if (_stopped)
+                return;
             Player.NavigateToString(PlayerHtml(_hlsUrl));
         }
         catch (Exception ex)
@@ -40,6 +46,51 @@ public partial class SteamVideoPlayerWindow : Window
     }
 
     private void OnClose(object sender, RoutedEventArgs e) => Close();
+
+    private async void OnClosing(object? sender, CancelEventArgs e)
+    {
+        if (_stopped)
+            return;
+
+        e.Cancel = true;
+        await StopPlaybackAsync();
+        _stopped = true;
+        Close();
+    }
+
+    internal async Task StopPlaybackAsync()
+    {
+        try
+        {
+            if (Player.CoreWebView2 != null)
+            {
+                await Player.ExecuteScriptAsync(StopScript);
+                Player.CoreWebView2.Navigate("about:blank");
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn($"Trailer stop: {ex.Message}");
+        }
+    }
+
+    private void DisposePlayer()
+    {
+        try
+        {
+            Player.Dispose();
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn($"Trailer dispose: {ex.Message}");
+        }
+    }
+
+    internal const string StopScript =
+        "(function(){try{var v=document.getElementById('v');" +
+        "if(v){v.pause();v.removeAttribute('src');v.load();}" +
+        "if(window.__hls){window.__hls.destroy();window.__hls=null;}" +
+        "}catch(e){}})();";
 
     internal static string PlayerHtml(string hlsUrl)
     {
@@ -54,7 +105,7 @@ public partial class SteamVideoPlayerWindow : Window
                "<script>" +
                "var url=\"" + source.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\";" +
                "var video=document.getElementById('v');" +
-               "if(window.Hls&&Hls.isSupported()){var h=new Hls();h.loadSource(url);h.attachMedia(video);}" +
+               "if(window.Hls&&Hls.isSupported()){window.__hls=new Hls();window.__hls.loadSource(url);window.__hls.attachMedia(video);}" +
                "else{video.src=url;}" +
                "</script></body></html>";
     }

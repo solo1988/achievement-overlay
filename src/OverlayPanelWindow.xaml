@@ -87,7 +87,10 @@
             </Grid>
         </Border>
         <Grid x:Name="Viewer" Visibility="Collapsed" Background="#F0101010" MouseLeftButtonUp="CloseViewer">
-            <Image x:Name="ViewerImage" Stretch="Uniform" Margin="48" IsHitTestVisible="False" />
+            <Image x:Name="ViewerImage" Stretch="Uniform" Margin="72" IsHitTestVisible="False" />
+            <Button x:Name="ViewerPrev" Content="‹" Width="56" Height="56" FontSize="28" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="16" Click="ViewerPrevClick" />
+            <Button x:Name="ViewerNext" Content="›" Width="56" Height="56" FontSize="28" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="16" Click="ViewerNextClick" />
+            <Button x:Name="ViewerClose" Content="Закрыть" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="16" Padding="12,6" Click="ViewerCloseClick" />
         </Grid>
     </Grid>
 </Window>

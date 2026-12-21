@@ -38,6 +38,53 @@ public class OverlayNameTests
                 Assert.NotNull(second);
                 Assert.NotNull(window.OverviewPaneCore());
                 Assert.NotNull(window.OverviewPaneCore());
+                var pane = Assert.IsType<System.Windows.Controls.StackPanel>(window.OverviewPaneCore());
+                Assert.IsType<System.Windows.Controls.DockPanel>(pane.Children[0]);
+                Assert.IsType<System.Windows.Controls.StackPanel>(pane.Children[pane.Children.Count - 1]);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void TrailerPlayer_StopScriptPausesAndClearsTheVideo()
+    {
+        Assert.Contains("pause()", SteamVideoPlayerWindow.StopScript);
+        Assert.Contains("removeAttribute('src')", SteamVideoPlayerWindow.StopScript);
+        Assert.Contains("load()", SteamVideoPlayerWindow.StopScript);
+        Assert.Contains("destroy()", SteamVideoPlayerWindow.StopScript);
+        Assert.Contains("__hls", SteamVideoPlayerWindow.PlayerHtml("https://example.test/t.m3u8"));
+    }
+
+    [Fact]
+    public void Overview_PlayGameAndScreenshotViewerStayOnTheSelectedShot()
+    {
+        Sta(() =>
+        {
+            var game = Game("3280350", "Sam");
+            var window = new OverlayPanelWindow([game], null, "", false);
+            try
+            {
+                window.Apply(PanelCommand.Confirm);
+                window.OpenScreenshotViewer(game,
+                [
+                    new SteamScreenshot { Full = "https://example.test/a.jpg" },
+                    new SteamScreenshot { Full = "https://example.test/b.jpg" }
+                ], 0);
+                Assert.True(window.ScreenshotViewerOpen);
+                Assert.Equal(0, window.ScreenshotViewerIndex);
+                window.Apply(PanelCommand.Right);
+                Assert.Equal(1, window.ScreenshotViewerIndex);
+                window.Apply(PanelCommand.NextTab);
+                Assert.Equal(0, window.ScreenshotViewerIndex);
+                window.Apply(PanelCommand.Back);
+                Assert.False(window.ScreenshotViewerOpen);
+
+                window.Apply(PanelCommand.PlayGame);
+                Assert.False(window.ScreenshotViewerOpen);
             }
             finally
             {

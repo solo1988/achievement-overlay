@@ -49,7 +49,8 @@ public enum PanelCommand
     NextLink,
     PreviousLink,
     ScrollDown,
-    ScrollUp
+    ScrollUp,
+    PlayGame
 }
 
 /// <summary>Which side of the in-game panel has the pad. The library grid does not use this.</summary>
