@@ -98,7 +98,7 @@ public class GameBackgroundCacheTests
                 });
             }
 
-            if (url.Contains("library_hero", StringComparison.Ordinal))
+            if (url.Contains("shared.fastly", StringComparison.Ordinal) && url.Contains("library_hero", StringComparison.Ordinal))
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
             if (FailFastlyHeader && url.Contains("shared.fastly", StringComparison.Ordinal) && url.Contains("header.jpg", StringComparison.Ordinal))
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
