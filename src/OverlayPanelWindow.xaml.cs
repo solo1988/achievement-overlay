@@ -32,7 +32,6 @@ public partial class OverlayPanelWindow : Window
     private readonly List<GameAchievementList> _games;
     private readonly string _screenshotRoot;
     private readonly bool _tipsEnabled;
-    private int _coverColumns;
     private PanelNav _nav;
     private bool _fromLibrary;
     private bool _keyboard = true;
@@ -59,7 +58,7 @@ public partial class OverlayPanelWindow : Window
     private readonly bool _useGameBackground;
     private readonly GameBackgroundCache _backgrounds;
     private string? _artAppId;
-    private CancellationTokenSource? _artLoad;
+    private int _artGeneration;
 
     public OverlayPanelWindow(
         IReadOnlyList<GameAchievementList> games,
@@ -95,11 +94,11 @@ public partial class OverlayPanelWindow : Window
         _useGameBackground = useGameBackground;
         _backgrounds = backgrounds ?? new GameBackgroundCache(
             Path.Combine(AppContext.BaseDirectory, "cache"),
-            new HttpClient { Timeout = TimeSpan.FromSeconds(20) });
+            new HttpClient { Timeout = GameBackgroundCache.RequestTimeout });
         InitializeComponent();
         ArtLayer.Opacity = _backdropPercent / 100.0;
-        Closed += (_, _) => _artLoad?.Cancel();
         Panel.LayoutTransform = new ScaleTransform(_uiScalePercent / 100.0, _uiScalePercent / 100.0);
+        RoundClip(Panel, 20);
         var alpha = (byte)Math.Round(_backdropPercent / 100.0 * 255);
         Scrim.Background = new SolidColorBrush(Color.FromArgb(alpha, 0x08, 0x0A, 0x10));
         if (foreground == null)
@@ -114,7 +113,6 @@ public partial class OverlayPanelWindow : Window
         }
 
         Loaded += (_, _) => PlayEntrance();
-        SizeChanged += OnPanelSizeChanged;
         PreviewKeyDown += OnKey;
         Render();
     }
@@ -199,28 +197,27 @@ public partial class OverlayPanelWindow : Window
         }
 
         ShowGameArt(null);
-        _artLoad?.Cancel();
-        _artLoad = new CancellationTokenSource();
-        var token = _artLoad.Token;
-        _ = LoadGameArtAsync(appId, token);
+        var generation = ++_artGeneration;
+        _ = LoadGameArtAsync(appId, generation);
     }
 
-    private async Task LoadGameArtAsync(string appId, CancellationToken token)
+    private async Task LoadGameArtAsync(string appId, int generation)
     {
         try
         {
-            await Task.Delay(120, token).ConfigureAwait(false);
-            var path = await _backgrounds.EnsureAsync(appId, enabled: true, token).ConfigureAwait(false);
-            if (path == null || token.IsCancellationRequested)
+            await Task.Delay(120).ConfigureAwait(false);
+            var path = await _backgrounds.EnsureAsync(appId, enabled: true).ConfigureAwait(false);
+            if (path == null)
                 return;
             await Dispatcher.InvokeAsync(() =>
             {
-                if (!token.IsCancellationRequested && string.Equals(SelectedAppId, appId, StringComparison.Ordinal))
+                if (generation == _artGeneration && string.Equals(SelectedAppId, appId, StringComparison.Ordinal))
                     ShowGameArt(path, appId);
             });
         }
-        catch (OperationCanceledException)
+        catch (Exception ex) when (ex is IOException or HttpRequestException or TaskCanceledException)
         {
+            Logger.Warn($"Game artwork {appId}: {ex.Message}");
         }
     }
 
@@ -230,7 +227,6 @@ public partial class OverlayPanelWindow : Window
         {
             GameArt.Source = null;
             ArtLayer.Visibility = Visibility.Collapsed;
-            Scrim.Visibility = Visibility.Visible;
             _artAppId = null;
             return;
         }
@@ -245,7 +241,6 @@ public partial class OverlayPanelWindow : Window
             image.Freeze();
             GameArt.Source = image;
             ArtLayer.Visibility = Visibility.Visible;
-            Scrim.Visibility = Visibility.Collapsed;
             _artAppId = appId;
         }
         catch (Exception ex) when (ex is IOException or NotSupportedException or InvalidOperationException)
@@ -253,7 +248,6 @@ public partial class OverlayPanelWindow : Window
             Logger.Warn($"Game artwork: {ex.Message}");
             GameArt.Source = null;
             ArtLayer.Visibility = Visibility.Collapsed;
-            Scrim.Visibility = Visibility.Visible;
             _artAppId = null;
         }
     }
@@ -781,58 +775,34 @@ public partial class OverlayPanelWindow : Window
         Detail.Children.Add(button);
     }
 
-    private void OnPanelSizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        if (!_nav.Library || !_useGameBackground)
-            return;
-        if (LibraryColumnCount() != _coverColumns)
-            Render();
-    }
+    public static int LibraryColumns(bool useGameBackground) => useGameBackground ? 3 : 4;
 
-    private double LibraryWidth()
-    {
-        if (CardScroll.ViewportWidth > 200)
-            return CardScroll.ViewportWidth;
-        if (ActualWidth > 200)
-            return Math.Max(400, ActualWidth - 160);
-        return 1280;
-    }
-
-    private int LibraryColumnCount()
-    {
-        if (!_useGameBackground)
-            return 4;
-        var width = LibraryWidth();
-        if (width >= 1500)
-            return 3;
-        if (width >= 960)
-            return 2;
-        return 1;
-    }
-
-    private double CoverTileWidth()
-    {
-        var columns = Math.Max(1, LibraryColumnCount());
-        return Math.Max(240, Math.Floor(LibraryWidth() / columns) - 14);
-    }
+    private int LibraryColumnCount() => LibraryColumns(_useGameBackground);
 
     private UIElement LibraryGrid()
     {
-        _coverColumns = LibraryColumnCount();
+        if (_useGameBackground)
+        {
+            var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = LibraryColumns(true) };
+            for (var i = 0; i < _cards.Count; i++)
+            {
+                var selected = i == _nav.Index;
+                if (_cards[i].Game == null)
+                    continue;
+                var tile = CoverTile(_cards[i], selected);
+                if (selected)
+                    _selected = tile;
+                grid.Children.Add(tile);
+            }
+
+            return grid;
+        }
+
         var wrap = new WrapPanel();
         for (var i = 0; i < _cards.Count; i++)
         {
             var selected = i == _nav.Index;
             var card = _cards[i];
-            if (_useGameBackground && card.Game != null)
-            {
-                var tile = CoverTile(card, selected);
-                if (selected)
-                    _selected = tile;
-                wrap.Children.Add(tile);
-                continue;
-            }
-
             var body = new StackPanel();
             body.Children.Add(Label(card.Title, 16, true));
             body.Children.Add(Label(card.Subtitle, 12, false));
@@ -848,10 +818,8 @@ public partial class OverlayPanelWindow : Window
 
     private Border CoverTile(OverlayCard card, bool selected)
     {
-        var tileWidth = CoverTileWidth();
-        var imageHeight = tileWidth * 215 / 460;
         var game = card.Game!;
-        var frame = new Grid { Width = tileWidth, Height = imageHeight };
+        var frame = new Grid { MinHeight = 120 };
         var cover = new Image
         {
             Stretch = Stretch.UniformToFill,
@@ -890,7 +858,13 @@ public partial class OverlayPanelWindow : Window
             BorderBrush = new SolidColorBrush(selected ? Colors.White : Color.FromArgb(0x55, 0xFF, 0xFF, 0xFF)),
             Background = new SolidColorBrush(Color.FromArgb(0xCC, 0x10, 0x12, 0x18)),
             ClipToBounds = true,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch,
             Child = frame
+        };
+        tile.SizeChanged += (_, _) =>
+        {
+            if (tile.ActualWidth > 0)
+                frame.Height = Math.Max(80, tile.ActualWidth * 215 / 460);
         };
         RoundClip(tile, 12);
         return tile;
