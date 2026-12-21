@@ -72,6 +72,7 @@ public partial class OverlayPanelWindow : Window
     private readonly List<SteamScreenshot> _viewerShots = new();
     private int _viewerIndex;
     private string? _viewerAppId;
+    private int _viewerLoad;
 
     public OverlayPanelWindow(
         IReadOnlyList<GameAchievementList> games,
@@ -607,6 +608,7 @@ public partial class OverlayPanelWindow : Window
         Viewer.Visibility = Visibility.Visible;
         ViewerClose.Content = UiText.T("Close");
         _ = ShowCurrentScreenshotAsync();
+        _ = _store.PrefetchScreenshotsAsync(game.AppId, shots, _viewerIndex);
     }
 
     private void StepScreenshot(int delta)
@@ -615,6 +617,8 @@ public partial class OverlayPanelWindow : Window
             return;
         _viewerIndex = (_viewerIndex + delta + _viewerShots.Count) % _viewerShots.Count;
         _ = ShowCurrentScreenshotAsync();
+        if (_viewerAppId != null)
+            _ = _store.PrefetchScreenshotsAsync(_viewerAppId, _viewerShots, _viewerIndex);
     }
 
     private async Task ShowCurrentScreenshotAsync()
@@ -622,20 +626,45 @@ public partial class OverlayPanelWindow : Window
         if (!_viewerOpen || _viewerShots.Count == 0 || _viewerAppId == null)
             return;
         var shot = _viewerShots[_viewerIndex];
-        var url = string.IsNullOrWhiteSpace(shot.Full) ? shot.Thumbnail : shot.Full;
+        var shotNumber = _viewerIndex + 1;
+        var thumbUrl = string.IsNullOrWhiteSpace(shot.Thumbnail) ? shot.Full : shot.Thumbnail;
+        var fullUrl = string.IsNullOrWhiteSpace(shot.Full) ? shot.Thumbnail : shot.Full;
+        var load = ++_viewerLoad;
         try
         {
-            var path = await _store.EnsureMediaAsync(_viewerAppId, url, "full-" + _viewerIndex + ".jpg").ConfigureAwait(true);
-            if (!_viewerOpen || path == null)
-                return;
-            var image = LoadArt(path);
-            if (image != null)
-                ViewerImage.Source = image;
+            await ShowViewerMediaAsync(load, _viewerAppId, thumbUrl, SteamStoreDetailsCache.ShotThumbName(shotNumber), SteamStoreDetailsCache.PreviewDecodeWidth)
+                .ConfigureAwait(true);
+            await ShowViewerMediaAsync(load, _viewerAppId, fullUrl, SteamStoreDetailsCache.ShotFullName(shotNumber), SteamStoreDetailsCache.FullDecodeWidth)
+                .ConfigureAwait(true);
         }
         catch (Exception ex)
         {
             Logger.Error($"Screenshot viewer: {ex}");
         }
+    }
+
+    private async Task ShowViewerMediaAsync(int load, string appId, string url, string fileName, int decodeWidth)
+    {
+        if (!_viewerOpen || load != _viewerLoad)
+            return;
+        var cached = _store.ExistingMedia(appId, fileName);
+        if (cached != null)
+            await AssignViewerAsync(load, cached, decodeWidth).ConfigureAwait(true);
+
+        var path = await _store.EnsureMediaAsync(appId, url, fileName).ConfigureAwait(true);
+        if (!_viewerOpen || load != _viewerLoad || path == null)
+            return;
+        if (string.Equals(path, cached, StringComparison.OrdinalIgnoreCase))
+            return;
+        await AssignViewerAsync(load, path, decodeWidth).ConfigureAwait(true);
+    }
+
+    private async Task AssignViewerAsync(int load, string path, int decodeWidth)
+    {
+        var image = await Task.Run(() => DecodeMedia(path, decodeWidth)).ConfigureAwait(true);
+        if (!_viewerOpen || load != _viewerLoad || image == null)
+            return;
+        ViewerImage.Source = image;
     }
 
     internal int ScreenshotViewerIndex => _viewerIndex;

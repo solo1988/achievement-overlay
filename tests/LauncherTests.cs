@@ -160,10 +160,161 @@ public class LauncherTests
             "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1/header.jpg",
             SteamCdn.PreferFastly("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1/header.jpg"));
         Assert.Equal(
+            "https://shared.fastly.steamstatic.com/steam/apps/1/ss_full.jpg",
+            SteamCdn.PreferFastly("https://cdn.akamai.steamstatic.com/steam/apps/1/ss_full.jpg"));
+        Assert.Equal(
             "https://video.fastly.steamstatic.com/store_trailers/1/movie.m3u8",
             SteamCdn.PreferFastly("https://video.akamai.steamstatic.com/store_trailers/1/movie.m3u8"));
         Assert.DoesNotContain(SteamCdn.Candidates("https://cdn.akamai.steamstatic.com/steam/apps/1/header.jpg"),
             url => url.Contains("cdn.akamai", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void GameExecutableFinder_AcceptsBatAndCmdAlongsideExe()
+    {
+        Assert.True(GameExecutableFinder.IsLaunchablePath(@"C:\Games\Hades\Hades.exe"));
+        Assert.True(GameExecutableFinder.IsLaunchablePath(@"C:\Games\Hades\Play.BAT"));
+        Assert.True(GameExecutableFinder.IsLaunchablePath(@"C:\Games\Hades\start.cmd"));
+        Assert.False(GameExecutableFinder.IsLaunchablePath(@"C:\Games\Hades\readme.txt"));
+        Assert.False(GameExecutableFinder.IsLaunchablePath(""));
+
+        var root = Path.Combine(Path.GetTempPath(), "bat-" + Guid.NewGuid().ToString("N"), "Hades");
+        Directory.CreateDirectory(root);
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "Play.bat"), "echo hades");
+            var found = GameExecutableFinder.Find(root, "Hades");
+            Assert.NotNull(found);
+            Assert.Equal("Play.bat", Path.GetFileName(found), StringComparer.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(root)!, true);
+        }
+    }
+
+    [Fact]
+    public void OverlayLauncher_ResolvesSavedBatAndBuildsExplorerStyleStartInfo()
+    {
+        var scratch = Path.Combine(Path.GetTempPath(), "launch-bat-" + Guid.NewGuid().ToString("N"));
+        var gameDir = Path.Combine(scratch, "Hades");
+        Directory.CreateDirectory(gameDir);
+        var bat = Path.Combine(gameDir, "Play.bat");
+        var cmd = Path.Combine(gameDir, "Play.cmd");
+        File.WriteAllText(bat, "echo hades");
+        File.WriteAllText(cmd, "echo hades");
+        var settings = Path.Combine(scratch, "config.json");
+        File.WriteAllText(settings, """{"gseSavesPaths":"%appdata%\\GSE Saves","gamesPaths":"C:\\Games","displayDuration":7,"recentAchievementsCount":5}""");
+        try
+        {
+            var config = new AppConfig(settings);
+            var history = new LaunchHistory(Path.Combine(scratch, "launch-history.json"));
+            var launcher = new OverlayLauncher(config, history, () => []);
+            launcher.SetManualExe("1145360", bat);
+            Assert.Equal(bat, launcher.ResolveExe("1145360", "Hades"));
+            Assert.True(launcher.HasExe("1145360", "Hades"));
+            Assert.True(launcher.HasManualExe("1145360"));
+
+            launcher.SetManualExe("1145360", cmd);
+            Assert.Equal(cmd, launcher.ResolveExe("1145360", "Hades"));
+
+            File.WriteAllText(Path.Combine(gameDir, "notes.txt"), "no");
+            launcher.SetManualExe("1145360", Path.Combine(gameDir, "notes.txt"));
+            Assert.Equal(cmd, launcher.ResolveExe("1145360", "Hades"));
+
+            var start = OverlayLauncher.LaunchStartInfo(bat);
+            Assert.Equal(bat, start.FileName);
+            Assert.True(start.UseShellExecute);
+            Assert.Equal(gameDir, start.WorkingDirectory);
+        }
+        finally
+        {
+            Directory.Delete(scratch, true);
+        }
+    }
+
+    [Fact]
+    public async Task SteamStoreDetailsCache_RewritesMediaUrlsCachesAndPrefetchesNeighbors()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "media-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var handler = new MediaHandler();
+            using var http = new HttpClient(handler);
+            var cache = new SteamStoreDetailsCache(root, http);
+            var parsed = SteamStoreDetailsCache.Parse("""
+                {"42":{"success":true,"data":{
+                  "screenshots":[
+                    {"path_thumbnail":"https://cdn.akamai.steamstatic.com/steam/apps/42/ss_1_thumb.jpg","path_full":"https://cdn.akamai.steamstatic.com/steam/apps/42/ss_1.jpg"},
+                    {"path_thumbnail":"https://cdn.akamai.steamstatic.com/steam/apps/42/ss_2_thumb.jpg","path_full":"https://cdn.akamai.steamstatic.com/steam/apps/42/ss_2.jpg"},
+                    {"path_thumbnail":"https://cdn.akamai.steamstatic.com/steam/apps/42/ss_3_thumb.jpg","path_full":"https://cdn.akamai.steamstatic.com/steam/apps/42/ss_3.jpg"},
+                    {"path_thumbnail":"https://cdn.akamai.steamstatic.com/steam/apps/42/ss_4_thumb.jpg","path_full":"https://cdn.akamai.steamstatic.com/steam/apps/42/ss_4.jpg"}
+                  ]
+                }}}
+                """, "42");
+            Assert.NotNull(parsed);
+            Assert.All(parsed!.Screenshots, shot =>
+            {
+                Assert.Contains("shared.fastly.steamstatic.com", shot.Thumbnail, StringComparison.Ordinal);
+                Assert.Contains("shared.fastly.steamstatic.com", shot.Full, StringComparison.Ordinal);
+                Assert.DoesNotContain("cdn.akamai", shot.Thumbnail, StringComparison.Ordinal);
+            });
+
+            Assert.Equal([3, 0, 1], SteamStoreDetailsCache.NeighborIndexes(0, 4));
+            Assert.Equal([0, 1, 2], SteamStoreDetailsCache.NeighborIndexes(1, 4));
+
+            await cache.PrefetchScreenshotsAsync("42", parsed.Screenshots, 1);
+            Assert.True(File.Exists(cache.MediaPath("42", SteamStoreDetailsCache.ShotThumbName(1))));
+            Assert.True(File.Exists(cache.MediaPath("42", SteamStoreDetailsCache.ShotFullName(2))));
+            Assert.True(File.Exists(cache.MediaPath("42", SteamStoreDetailsCache.ShotThumbName(3))));
+            Assert.False(File.Exists(cache.MediaPath("42", SteamStoreDetailsCache.ShotFullName(4))));
+            Assert.All(handler.Urls, url => Assert.Contains("shared.fastly.steamstatic.com", url, StringComparison.Ordinal));
+            Assert.DoesNotContain(handler.Urls, url => url.Contains("cdn.akamai", StringComparison.Ordinal));
+
+            var first = handler.Urls.Count;
+            var again = await cache.EnsureMediaAsync("42", parsed.Screenshots[1].Full, SteamStoreDetailsCache.ShotFullName(2));
+            Assert.Equal(cache.MediaPath("42", SteamStoreDetailsCache.ShotFullName(2)), again);
+            Assert.Equal(first, handler.Urls.Count);
+            Assert.Equal(again, cache.ExistingMedia("42", SteamStoreDetailsCache.ShotFullName(2)));
+
+            var corrupt = cache.MediaPath("42", "broken.jpg");
+            Directory.CreateDirectory(Path.GetDirectoryName(corrupt)!);
+            File.WriteAllText(corrupt, "not-an-image");
+            Assert.Null(cache.ExistingMedia("42", "broken.jpg"));
+            Assert.False(File.Exists(corrupt));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public async Task SteamStoreDetailsCache_BoundsConcurrentMediaDownloads()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "media-limit-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var handler = new MediaHandler { DelayMs = 80 };
+            using var http = new HttpClient(handler);
+            var cache = new SteamStoreDetailsCache(root, http);
+            var tasks = Enumerable.Range(1, 12)
+                .Select(i => cache.EnsureMediaAsync(
+                    "7",
+                    "https://cdn.akamai.steamstatic.com/steam/apps/7/ss_" + i + ".jpg",
+                    "shot-" + i + "-full.jpg"))
+                .ToArray();
+            var paths = await Task.WhenAll(tasks);
+            Assert.All(paths, path => Assert.False(string.IsNullOrEmpty(path)));
+            Assert.True(handler.MaxConcurrent <= SteamStoreDetailsCache.MediaDownloadLimit);
+            Assert.Equal(12, handler.Urls.Count);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
     }
 
     [Fact]
@@ -231,6 +382,36 @@ public class LauncherTests
     {
         Assert.Equal(3, OverlayPanelWindow.LibraryColumns(true));
         Assert.Equal(4, OverlayPanelWindow.LibraryColumns(false));
+    }
+
+    private sealed class MediaHandler : HttpMessageHandler
+    {
+        private int _current;
+        public int DelayMs { get; init; }
+        public int MaxConcurrent { get; private set; }
+        public List<string> Urls { get; } = new();
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            lock (Urls)
+                Urls.Add(request.RequestUri?.AbsoluteUri ?? "");
+            var now = Interlocked.Increment(ref _current);
+            lock (Urls)
+                MaxConcurrent = Math.Max(MaxConcurrent, now);
+            try
+            {
+                if (DelayMs > 0)
+                    await Task.Delay(DelayMs, cancellationToken);
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new ByteArrayContent([0xFF, 0xD8, 0xFF, 0xD9])
+                };
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _current);
+            }
+        }
     }
 
     private sealed class StoreHandler : HttpMessageHandler

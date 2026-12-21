@@ -38,9 +38,16 @@ public sealed class SteamStoreDetails
 /// </summary>
 public sealed class SteamStoreDetailsCache
 {
+    public const int MediaDownloadLimit = 6;
+    public const int ThumbDecodeWidth = 240;
+    public const int PreviewDecodeWidth = 960;
+    public const int FullDecodeWidth = 1920;
+
     private readonly string _root;
     private readonly HttpClient _http;
     private readonly ConcurrentDictionary<string, Task<SteamStoreDetails?>> _inflight = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, Task<string?>> _mediaInflight = new(StringComparer.OrdinalIgnoreCase);
+    private readonly SemaphoreSlim _mediaSlots = new(MediaDownloadLimit);
 
     public SteamStoreDetailsCache(string root, HttpClient http)
     {
@@ -54,6 +61,14 @@ public sealed class SteamStoreDetailsCache
     public string JsonPath(string appId) => Path.Combine(_root, appId, "store-details.json");
 
     public string MediaPath(string appId, string fileName) => Path.Combine(_root, appId, "media", fileName);
+
+    public static string ShotThumbName(int shot) => "shot-" + shot + "-thumb.jpg";
+
+    public static string ShotFullName(int shot) => "shot-" + shot + "-full.jpg";
+
+    public static string MovieThumbName(int movieId) => "movie-" + movieId + "-thumb.jpg";
+
+    public string? ExistingMedia(string appId, string fileName) => ReadyMedia(MediaPath(appId, fileName));
 
     public SteamStoreDetails? Existing(string appId)
     {
@@ -83,25 +98,52 @@ public sealed class SteamStoreDetailsCache
         return _inflight.GetOrAdd(appId, id => FetchAsync(id, cancellationToken));
     }
 
-    public async Task<string?> EnsureMediaAsync(string appId, string url, string fileName, CancellationToken cancellationToken = default)
+    public Task<string?> EnsureMediaAsync(string appId, string url, string fileName, CancellationToken cancellationToken = default)
     {
         var path = MediaPath(appId, fileName);
-        if (File.Exists(path))
-            return path;
+        var ready = ReadyMedia(path);
+        if (ready != null)
+            return Task.FromResult<string?>(ready);
+        if (string.IsNullOrWhiteSpace(url))
+            return Task.FromResult<string?>(null);
 
-        foreach (var candidate in SteamCdn.Candidates(url))
+        return _mediaInflight.GetOrAdd(path, _ => DownloadMediaAsync(path, url, cancellationToken));
+    }
+
+    public async Task PrefetchScreenshotsAsync(
+        string appId,
+        IReadOnlyList<SteamScreenshot> shots,
+        int index,
+        CancellationToken cancellationToken = default)
+    {
+        if (shots.Count == 0)
+            return;
+
+        var tasks = new List<Task>();
+        foreach (var neighbor in NeighborIndexes(index, shots.Count))
         {
-            var bytes = await TryBytes(candidate, cancellationToken).ConfigureAwait(false);
-            if (bytes == null)
-                continue;
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            var temporary = path + ".tmp";
-            await File.WriteAllBytesAsync(temporary, bytes, cancellationToken).ConfigureAwait(false);
-            File.Move(temporary, path, overwrite: true);
-            return path;
+            var shot = shots[neighbor];
+            var number = neighbor + 1;
+            if (!string.IsNullOrWhiteSpace(shot.Thumbnail))
+                tasks.Add(EnsureMediaAsync(appId, shot.Thumbnail, ShotThumbName(number), cancellationToken));
+            var full = string.IsNullOrWhiteSpace(shot.Full) ? shot.Thumbnail : shot.Full;
+            if (!string.IsNullOrWhiteSpace(full))
+                tasks.Add(EnsureMediaAsync(appId, full, ShotFullName(number), cancellationToken));
         }
 
-        return null;
+        await Task.WhenAll(tasks).ConfigureAwait(false);
+    }
+
+    public static IReadOnlyList<int> NeighborIndexes(int index, int count)
+    {
+        if (count <= 0)
+            return [];
+        var current = ((index % count) + count) % count;
+        if (count == 1)
+            return [current];
+        var previous = (current - 1 + count) % count;
+        var next = (current + 1) % count;
+        return previous == next ? [current, previous] : [previous, current, next];
     }
 
     public static SteamStoreDetails? Parse(string json, string appId)
@@ -129,8 +171,19 @@ public sealed class SteamStoreDetailsCache
                 Publishers = ReadStringList(data, "publishers"),
                 ReleaseDate = ReadRelease(data),
                 Genres = ReadGenres(data),
-                Screenshots = ReadScreenshots(data),
-                Movies = ReadMovies(data)
+                Screenshots = ReadScreenshots(data).Select(shot => new SteamScreenshot
+                {
+                    Thumbnail = SteamCdn.PreferFastly(shot.Thumbnail),
+                    Full = SteamCdn.PreferFastly(shot.Full)
+                }).ToList(),
+                Movies = ReadMovies(data).Select(movie => new SteamMovie
+                {
+                    Id = movie.Id,
+                    Name = movie.Name,
+                    Thumbnail = SteamCdn.PreferFastly(movie.Thumbnail),
+                    Hls = SteamCdn.PreferFastly(movie.Hls),
+                    Dash = movie.Dash
+                }).ToList()
             };
         }
         catch (Exception ex)
@@ -215,6 +268,78 @@ public sealed class SteamStoreDetailsCache
         {
             Logger.Warn($"Store details {url}: {ex.Message}");
             return null;
+        }
+    }
+
+    private async Task<string?> DownloadMediaAsync(string path, string url, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _mediaSlots.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                var ready = ReadyMedia(path);
+                if (ready != null)
+                    return ready;
+
+                foreach (var candidate in SteamCdn.Candidates(url))
+                {
+                    var bytes = await TryBytes(candidate, cancellationToken).ConfigureAwait(false);
+                    if (bytes == null)
+                        continue;
+                    var image = GameBackgroundCache.ForBitmapImage(bytes, null);
+                    if (image == null)
+                        continue;
+                    Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                    var temporary = path + ".tmp";
+                    await File.WriteAllBytesAsync(temporary, image, cancellationToken).ConfigureAwait(false);
+                    File.Move(temporary, path, overwrite: true);
+                    return path;
+                }
+
+                return null;
+            }
+            finally
+            {
+                _mediaSlots.Release();
+            }
+        }
+        finally
+        {
+            _mediaInflight.TryRemove(path, out _);
+        }
+    }
+
+    private static string? ReadyMedia(string path)
+    {
+        if (!File.Exists(path))
+            return null;
+        try
+        {
+            var bytes = File.ReadAllBytes(path);
+            if (GameBackgroundCache.IsWebp(bytes, null))
+            {
+                var jpeg = GameBackgroundCache.ForBitmapImage(bytes, "image/webp");
+                if (jpeg == null)
+                {
+                    File.Delete(path);
+                    return null;
+                }
+
+                File.WriteAllBytes(path, jpeg);
+                bytes = jpeg;
+            }
+
+            if (GameBackgroundCache.IsJpegOrPng(bytes))
+                return path;
+
+            File.Delete(path);
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Logger.Warn($"Store media cache {path}: {ex.Message}");
+            return path;
         }
     }
 
