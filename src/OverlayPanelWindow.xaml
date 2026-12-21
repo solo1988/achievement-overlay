@@ -13,6 +13,17 @@
             </Image.Effect>
         </Image>
         <Border x:Name="Scrim" Background="#C2080A10" />
+        <Grid x:Name="ArtLayer" ClipToBounds="True" IsHitTestVisible="False" Visibility="Collapsed">
+            <Image x:Name="GameArt" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <Border x:Name="ArtScrim">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#85080A10" Offset="0" />
+                        <GradientStop Color="#C2080A10" Offset="1" />
+                    </LinearGradientBrush>
+                </Border.Background>
+            </Border>
+        </Grid>
         <Border x:Name="Panel" Margin="36" CornerRadius="20" Padding="28,22" ClipToBounds="True"
                 Background="#CC101218" BorderBrush="#33FFFFFF" BorderThickness="1">
             <Border.RenderTransform>

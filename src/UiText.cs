@@ -77,6 +77,8 @@ public static class UiText
         Pair("Useful links", "Ссылки для Полезного");
         Pair("Use hidden WebView2 for JS-protected sites (MapGenie, etc.)", "Использовать скрытый WebView2 для сайтов с JS-защитой (MapGenie и др.)");
         Pair("Use r.jina.ai fallback if WebView2 fails", "Использовать запасной сервис r.jina.ai при сбое WebView2");
+        Pair("Use game artwork as overlay background", "Использовать изображение игры для фона");
+        Pair("Shows the game's Steam artwork behind the overlay, and cover tiles in the library. The backdrop opacity still controls how much shows through.", "Показывает изображение игры из Steam за оверлеем и обложки в библиотеке. Прозрачность фона по-прежнему задаёт, насколько оно видно.");
         Pair("If the hidden browser does not return the page, the same address is requested through r.jina.ai.", "Если скрытый браузер не вернул страницу, тот же адрес запрашивается через r.jina.ai.");
         Pair("When a site answers with a JavaScript challenge, the page is opened in a hidden browser. Turn this off to skip that and use Firecrawl if a key is saved.", "Если сайт отвечает проверкой JavaScript, страница открывается в скрытом браузере. Выключите это, чтобы пропустить браузер и использовать Firecrawl, если ключ сохранён.");
         Pair("Add game", "Добавить игру");

@@ -39,6 +39,7 @@
   "loadStrategeTips": true,
   "useWebViewFallback": true,
   "useJinaReaderFallback": true,
+  "useGameBackground": false,
   "gamepadPanelEnabled": true,
   "gamepadCombo": "ViewMenu",
   "gamepadHoldMs": 500,

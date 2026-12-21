@@ -116,6 +116,35 @@ public class AppConfigTests : IDisposable
     }
 
     [Fact]
+    public void UseGameBackground_RoundTripsAndDefaultsOffWhenOmitted()
+    {
+        File.WriteAllText(_settingsPath, $$"""
+        {
+          "gseSavesPaths": "{{_gseSavesDir.Replace("\\", "\\\\")}}",
+          "gamesPaths": "C:\\Games",
+          "displayDuration": 7,
+          "recentAchievementsCount": 5
+        }
+        """);
+        Assert.False(new AppConfig(_settingsPath).UseGameBackground);
+
+        File.WriteAllText(_settingsPath, $$"""
+        {
+          "gseSavesPaths": "{{_gseSavesDir.Replace("\\", "\\\\")}}",
+          "gamesPaths": "C:\\Games",
+          "displayDuration": 7,
+          "recentAchievementsCount": 5,
+          "useGameBackground": true
+        }
+        """);
+        var config = new AppConfig(_settingsPath);
+        Assert.True(config.UseGameBackground);
+        config.UpdateConfigValue(nameof(SettingsData.UseGameBackground), false);
+        Assert.False(new AppConfig(_settingsPath).UseGameBackground);
+        Assert.Contains("useGameBackground", File.ReadAllText(_settingsPath));
+    }
+
+    [Fact]
     public void Load_ReadsExistingSettingsFile()
     {
         var data = new

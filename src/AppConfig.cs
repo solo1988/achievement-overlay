@@ -75,6 +75,7 @@ public sealed class AppConfig
     public bool LoadStrategeTips { get { Reload(); return _settings.LoadStrategeTips; } }
     public bool UseWebViewFallback { get { Reload(); return _settings.UseWebViewFallback; } }
     public bool UseJinaReaderFallback { get { Reload(); return _settings.UseJinaReaderFallback; } }
+    public bool UseGameBackground { get { Reload(); return _settings.UseGameBackground; } }
     public bool GamepadPanelEnabled { get { Reload(); return _settings.GamepadPanelEnabled; } }
     public string GamepadCombo { get { Reload(); return string.IsNullOrWhiteSpace(_settings.GamepadCombo) ? nameof(AchievementOverlay.GamepadCombo.ViewMenu) : _settings.GamepadCombo; } }
     public int GamepadHoldMs { get { Reload(); return _settings.GamepadHoldMs; } }
@@ -343,6 +344,8 @@ public sealed class AppConfig
             settings.UseWebViewFallback = true;
         if (!root.TryGetProperty("useJinaReaderFallback", out _))
             settings.UseJinaReaderFallback = true;
+        if (!root.TryGetProperty("useGameBackground", out _))
+            settings.UseGameBackground = false;
 
         if (!root.TryGetProperty("gamepadPanelEnabled", out _))
             settings.GamepadPanelEnabled = true;
@@ -704,6 +707,10 @@ public sealed class SettingsData
     /// <summary>Absent reads as on. r.jina.ai is tried when WebView2 does not return the page.</summary>
     [JsonPropertyName("useJinaReaderFallback")]
     public bool UseJinaReaderFallback { get; set; } = true;
+
+    /// <summary>Absent reads as off. Steam artwork is fetched only when this is on.</summary>
+    [JsonPropertyName("useGameBackground")]
+    public bool UseGameBackground { get; set; }
 
     [JsonPropertyName("gamepadPanelEnabled")]
     public bool GamepadPanelEnabled { get; set; }
