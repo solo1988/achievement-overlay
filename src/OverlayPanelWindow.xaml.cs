@@ -631,6 +631,9 @@ public partial class OverlayPanelWindow : Window
         else if (_nav.Index >= _cards.Count)
             _nav = _nav with { Index = _cards.Count - 1 };
 
+        if (!_fromLibrary && !_nav.Library && _nav.Section == PanelSection.Overview)
+            _nav = _nav with { Section = PanelSection.Achievements };
+
         var game = CurrentGame();
         if (_nav.Library)
         {
@@ -1435,15 +1438,17 @@ public partial class OverlayPanelWindow : Window
     {
         if (!_nav.Library && _nav.Section == PanelSection.Useful && _nav.Pane == PanelPane.Details)
         {
+            var usefulSections = _fromLibrary ? "1/2/3" : "1/2";
             if (_keyboard)
-                return "стрелки — карта    Enter — открыть    ← или Esc — к списку    1/2 — раздел";
+                return "стрелки — карта    Enter — открыть    ← или Esc — к списку    " + usefulSections + " — раздел";
             return "крестовина — карта    A — открыть    ← или B — к списку    L2/R2 — раздел";
         }
 
         if (!_nav.Library && _nav.Pane == PanelPane.Details)
         {
+            var detailSections = _fromLibrary ? "1/2/3" : "1/2";
             if (_keyboard)
-                return "↑↓ — прокрутка    PgUp / PgDn — страница    Tab — ссылки    Enter — открыть    ← или Esc — к списку    1/2 — раздел";
+                return "↑↓ — прокрутка    PgUp / PgDn — страница    Tab — ссылки    Enter — открыть    ← или Esc — к списку    " + detailSections + " — раздел";
             return "↑↓ и правый стик — прокрутка    PgUp / PgDn — страница    Y — ссылки    A — открыть    ← или B — к списку    L2/R2 — раздел";
         }
 
