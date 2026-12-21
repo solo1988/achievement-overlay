@@ -13,75 +13,77 @@
             </Image.Effect>
         </Image>
         <Border x:Name="Scrim" Background="#C2080A10" />
-        <Grid x:Name="ArtLayer" ClipToBounds="True" IsHitTestVisible="False" Visibility="Collapsed">
-            <Image x:Name="GameArt" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center" />
-            <Border x:Name="ArtScrim">
-                <Border.Background>
-                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                        <GradientStop Color="#85080A10" Offset="0" />
-                        <GradientStop Color="#C2080A10" Offset="1" />
-                    </LinearGradientBrush>
-                </Border.Background>
-            </Border>
-        </Grid>
-        <Border x:Name="Panel" Margin="36" CornerRadius="20" Padding="28,22" ClipToBounds="True"
+        <Border x:Name="Panel" Margin="36" CornerRadius="20" Padding="0" ClipToBounds="True"
                 Background="#CC101218" BorderBrush="#33FFFFFF" BorderThickness="1">
             <Border.RenderTransform>
                 <TranslateTransform x:Name="PanelShift" Y="28" />
             </Border.RenderTransform>
             <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-                <Grid x:Name="PanelHeader" Grid.Row="0" Margin="0,0,0,16">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" MinWidth="160" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
-                        <TextBlock x:Name="TitleText" FontSize="32" FontWeight="SemiBold"
-                                   TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
-                                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
-                        <TextBlock x:Name="SubtitleText" FontSize="15" Opacity="0.7" Margin="0,4,0,0"
-                                   TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
-                                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="1" Width="220" VerticalAlignment="Center">
-                        <TextBlock x:Name="PercentText" HorizontalAlignment="Right" FontSize="42" FontWeight="SemiBold"
-                                   TextTrimming="CharacterEllipsis" />
-                        <TextBlock x:Name="ProgressText" HorizontalAlignment="Right" FontSize="14" Opacity="0.75"
-                                   Margin="0,0,0,8" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
-                        <ProgressBar x:Name="Progress" Height="6" Minimum="0" Maximum="1" Foreground="#F5F5F5" Background="#33FFFFFF" />
-                    </StackPanel>
-                </Grid>
-                <StackPanel Grid.Row="1" Margin="0,0,0,14">
-                    <StackPanel x:Name="TopTabs" Orientation="Horizontal" Margin="0,0,0,8" />
-                    <StackPanel x:Name="Tabs" Orientation="Horizontal" />
-                </StackPanel>
-                <Grid Grid.Row="2">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition x:Name="DetailColumn" Width="2*" />
-                    </Grid.ColumnDefinitions>
-                    <Border x:Name="ListPane" Grid.Column="0" Margin="0,0,16,0" CornerRadius="16" Padding="8" BorderThickness="2">
-                        <ScrollViewer x:Name="CardScroll" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled"
-                                      PanningMode="VerticalOnly" ClipToBounds="True" CanContentScroll="False"
-                                      RequestBringIntoView="OnBringIntoView" ScrollChanged="OnScrolled">
-                            <StackPanel x:Name="Cards" />
-                        </ScrollViewer>
-                    </Border>
-                    <Border x:Name="DetailPane" Grid.Column="1" CornerRadius="16" Padding="16" BorderThickness="2">
-                        <ScrollViewer x:Name="DetailScroll" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled"
-                                      PanningMode="VerticalOnly" ClipToBounds="True" CanContentScroll="False"
-                                      RequestBringIntoView="OnBringIntoView" ScrollChanged="OnScrolled">
-                            <StackPanel x:Name="Detail" />
-                        </ScrollViewer>
+                <Grid x:Name="ArtLayer" ClipToBounds="True" IsHitTestVisible="False" Visibility="Collapsed">
+                    <Image x:Name="GameArt" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    <Border x:Name="ArtScrim">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop Color="#85080A10" Offset="0" />
+                                <GradientStop Color="#C2080A10" Offset="1" />
+                            </LinearGradientBrush>
+                        </Border.Background>
                     </Border>
                 </Grid>
-                <TextBlock x:Name="Hints" Grid.Row="3" Margin="0,14,0,0" FontSize="14" HorizontalAlignment="Right" Opacity="0.9" />
+                <Grid Margin="28,22">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Grid x:Name="PanelHeader" Grid.Row="0" Margin="0,0,0,16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" MinWidth="160" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock x:Name="TitleText" FontSize="32" FontWeight="SemiBold"
+                                       TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                            <TextBlock x:Name="SubtitleText" FontSize="15" Opacity="0.7" Margin="0,4,0,0"
+                                       TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Width="220" VerticalAlignment="Center">
+                            <TextBlock x:Name="PercentText" HorizontalAlignment="Right" FontSize="42" FontWeight="SemiBold"
+                                       TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="ProgressText" HorizontalAlignment="Right" FontSize="14" Opacity="0.75"
+                                       Margin="0,0,0,8" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                            <ProgressBar x:Name="Progress" Height="6" Minimum="0" Maximum="1" Foreground="#F5F5F5" Background="#33FFFFFF" />
+                        </StackPanel>
+                    </Grid>
+                    <StackPanel Grid.Row="1" Margin="0,0,0,14">
+                        <StackPanel x:Name="TopTabs" Orientation="Horizontal" Margin="0,0,0,8" />
+                        <StackPanel x:Name="Tabs" Orientation="Horizontal" />
+                    </StackPanel>
+                    <Grid Grid.Row="2">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition x:Name="DetailColumn" Width="2*" />
+                        </Grid.ColumnDefinitions>
+                        <Border x:Name="ListPane" Grid.Column="0" Margin="0,0,16,0" CornerRadius="16" Padding="8" BorderThickness="2">
+                            <ScrollViewer x:Name="CardScroll" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled"
+                                          PanningMode="VerticalOnly" ClipToBounds="True" CanContentScroll="False"
+                                          RequestBringIntoView="OnBringIntoView" ScrollChanged="OnScrolled">
+                                <StackPanel x:Name="Cards" />
+                            </ScrollViewer>
+                        </Border>
+                        <Border x:Name="DetailPane" Grid.Column="1" CornerRadius="16" Padding="16" BorderThickness="2">
+                            <ScrollViewer x:Name="DetailScroll" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled"
+                                          PanningMode="VerticalOnly" ClipToBounds="True" CanContentScroll="False"
+                                          RequestBringIntoView="OnBringIntoView" ScrollChanged="OnScrolled">
+                                <StackPanel x:Name="Detail" />
+                            </ScrollViewer>
+                        </Border>
+                    </Grid>
+                    <TextBlock x:Name="Hints" Grid.Row="3" Margin="0,14,0,0" FontSize="14" HorizontalAlignment="Right" Opacity="0.9" />
+                </Grid>
             </Grid>
         </Border>
         <Grid x:Name="Viewer" Visibility="Collapsed" Background="#F0101010" MouseLeftButtonUp="CloseViewer">
