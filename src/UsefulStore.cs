@@ -298,7 +298,28 @@ public static class UsefulCollector
                 if (source == LinkTemplates.MapGenie)
                     Logger.Info($"MapGenie {url}: WebView2 {(webOk ? "succeeded" : "failed")}");
                 if (webOk)
-                    return (200, rendered!.Value.Html, rendered.Value.FinalUrl, true);
+                {
+                    var webHtml = rendered!.Value.Html;
+                    var webUrl = rendered.Value.FinalUrl;
+                    if (source == LinkTemplates.MapGenie
+                        && useJinaReaderFallback
+                        && UsefulSources.ParseMapGenie(webHtml, UsefulSources.MapGenieSlug(webUrl), webUrl).Count == 0)
+                    {
+                        Logger.Info($"MapGenie {url}: WebView2 returned no maps, trying r.jina.ai");
+                        var rescued = await ReadJina(http, url, cancellationToken);
+                        if (rescued != null
+                            && !IsChallenge(rescued)
+                            && UsefulSources.ParseMapGenie(rescued, UsefulSources.MapGenieSlug(url), url).Count > 0)
+                        {
+                            Logger.Info($"MapGenie {url}: r.jina.ai safety net succeeded length={rescued.Length}");
+                            return (200, rescued, url, true);
+                        }
+
+                        Logger.Info($"MapGenie {url}: r.jina.ai safety net failed");
+                    }
+
+                    return (200, webHtml, webUrl, true);
+                }
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
