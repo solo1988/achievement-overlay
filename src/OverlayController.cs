@@ -12,6 +12,7 @@ public sealed class OverlayController : IDisposable
     private readonly AppConfig _config;
     private readonly Func<IReadOnlyList<GameAchievementList>> _loadGames;
     private readonly Func<string?> _foregroundApp;
+    private readonly Func<OverlayPanelWindow, IReadOnlyList<GameAchievementList>, Task>? _refreshNames;
     private readonly ComboDetector _combo = new();
     private readonly StickRepeater _stick = new();
     private readonly StickRepeater _rightStick = new();
@@ -24,11 +25,16 @@ public sealed class OverlayController : IDisposable
     private bool _disposed;
     private readonly System.Threading.Timer _watchdog;
 
-    public OverlayController(AppConfig config, Func<IReadOnlyList<GameAchievementList>> loadGames, Func<string?> foregroundApp)
+    public OverlayController(
+        AppConfig config,
+        Func<IReadOnlyList<GameAchievementList>> loadGames,
+        Func<string?> foregroundApp,
+        Func<OverlayPanelWindow, IReadOnlyList<GameAchievementList>, Task>? refreshNames = null)
     {
         _config = config;
         _loadGames = loadGames;
         _foregroundApp = foregroundApp;
+        _refreshNames = refreshNames;
         _freezeFile = Path.Combine(AppContext.BaseDirectory, "panel-suspend.pid");
         Recover();
         AppDomain.CurrentDomain.UnhandledException += (_, _) => Resume("unhandled");
@@ -186,7 +192,8 @@ public sealed class OverlayController : IDisposable
             _config.GseSavesPaths,
             _config.LinkTemplates,
             _config.UsefulGameUrls,
-            _config.FirecrawlApiKey);
+            _config.FirecrawlApiKey,
+            _config.UseWebViewFallback);
         if (backdrop != null)
             window.SetBackdrop(backdrop);
         window.Dismissed += () =>
@@ -217,6 +224,8 @@ public sealed class OverlayController : IDisposable
         {
             WpfWindowHost.ShowModeless(window);
             window.Activate();
+            if (_refreshNames != null)
+                _ = _refreshNames(window, games);
         }
         catch (Exception ex)
         {

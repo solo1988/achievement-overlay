@@ -89,6 +89,7 @@ public sealed class TrayApplicationContext : ApplicationContext
         _gameCache.ScanAll();
         foreach (var game in _gameCache.GetAll())
             Logger.Info($"  {game.GameName}, appid={game.AppId}, path='{game.MetadataPath}'");
+        _ = PrefetchGameNamesAsync();
 
         _soundPlayer = new UnlockSoundPlayer();
         _notificationQueue = new NotificationQueue(
@@ -167,7 +168,8 @@ public sealed class TrayApplicationContext : ApplicationContext
         _panel = new OverlayController(
             _config,
             LoadPanelGames,
-            () => RunningGame.MatchInstall(AppUtilities.GetForegroundProcessPath(), KnownInstalls()));
+            () => RunningGame.MatchInstall(AppUtilities.GetForegroundProcessPath(), KnownInstalls()),
+            RefreshPanelNamesAsync);
         RebuildHotkeys();
 
         var addGameItem = new ToolStripMenuItem(UiText.T("Add game…"));
@@ -791,6 +793,33 @@ public sealed class TrayApplicationContext : ApplicationContext
         {
             Logger.Error($"Could not open the all-games window: {ex.Message}");
             _allGamesWindow = null;
+        }
+    }
+
+    private async Task PrefetchGameNamesAsync()
+    {
+        try
+        {
+            await _gameNames.FetchMissingAsync(_gameCache.GetAll().Select(game => game.AppId)).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn($"Could not look up Steam names: {ex.Message}");
+        }
+    }
+
+    private async Task RefreshPanelNamesAsync(OverlayPanelWindow window, IReadOnlyList<GameAchievementList> games)
+    {
+        try
+        {
+            var learned = await _gameNames.FetchMissingAsync(games.Select(game => game.AppId)).ConfigureAwait(false);
+            if (learned.Count == 0)
+                return;
+            window.ApplyNames(_gameNames.Snapshot());
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn($"Could not look up Steam names: {ex.Message}");
         }
     }
 

@@ -75,6 +75,8 @@ public static class UiText
         Pair("Install and configure Achievement Overlay", "Установить и настроить Achievement Overlay");
         Pair("Playtime:", "Время в игре:");
         Pair("Useful links", "Ссылки для Полезного");
+        Pair("Use hidden WebView2 for JS-protected sites (MapGenie, etc.)", "Использовать скрытый WebView2 для сайтов с JS-защитой (MapGenie и др.)");
+        Pair("When a site answers with a JavaScript challenge, the page is opened in a hidden browser. Turn this off to skip that and use Firecrawl if a key is saved.", "Если сайт отвечает проверкой JavaScript, страница открывается в скрытом браузере. Выключите это, чтобы пропустить браузер и использовать Firecrawl, если ключ сохранён.");
         Pair("Add game", "Добавить игру");
         Pair("Next", "Далее");
         Pair("Browse for folder", "Выбрать папку");

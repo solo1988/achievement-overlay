@@ -63,7 +63,11 @@ jobs:
             publish/framework-dependent/AchievementOverlay.dll,
             publish/framework-dependent/AchievementOverlay.deps.json,
             publish/framework-dependent/AchievementOverlay.runtimeconfig.json,
-            publish/framework-dependent/config.json `
+            publish/framework-dependent/config.json,
+            publish/framework-dependent/Microsoft.Web.WebView2.Core.dll,
+            publish/framework-dependent/Microsoft.Web.WebView2.Wpf.dll,
+            publish/framework-dependent/Microsoft.Web.WebView2.WinForms.dll,
+            publish/framework-dependent/WebView2Loader.dll `
             -DestinationPath "publish/AchievementOverlay-$version-framework-dependent-win-x64.zip"
 
       - name: Upload artifacts

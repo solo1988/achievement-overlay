@@ -190,10 +190,10 @@ public class LinkTemplateTests
             var url = request.RequestUri?.AbsoluteUri ?? "";
             Urls.Add(url);
             if (url.Contains("maps.example/pinned", StringComparison.Ordinal))
-                return Page("""<a class="card game-item" href="/maps/mexico"><h4 class="card-title">Mexico</h4></a>""");
+                return Page("""<a class="card game-item" href="/pinned/maps/mexico"><h4 class="card-title">Mexico</h4></a>""");
             if (url.Contains("mapgenie.io/death-stranding-2", StringComparison.Ordinal)
                 && !url.Contains("on-the-beach", StringComparison.Ordinal))
-                return Page("""<a class="card game-item" href="/maps/mexico"><h4 class="card-title">Mexico</h4></a>""");
+                return Page("""<a class="card game-item" href="/death-stranding-2/maps/mexico"><h4 class="card-title">Mexico</h4></a>""");
             return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NotFound)
             {
                 Content = new StringContent("missing")
@@ -202,6 +202,116 @@ public class LinkTemplateTests
 
         private static Task<HttpResponseMessage> Page(string html)
             => Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent(html) });
+    }
+}
+
+public class MapGenieParseTests
+{
+    [Fact]
+    public void ParseMapGenie_DropsRelatedGamesAndBuildsASingleMapPage()
+    {
+        var html = """
+            <a class="card game-item" href="https://mapgenie.io/death-stranding-2/maps/australia"><h4 class="card-title">Australia</h4></a>
+            <a class="card game-item" href="https://mapgenie.io/death-stranding/maps/world"><h4 class="card-title">Death Stranding</h4></a>
+            """;
+        var maps = UsefulSources.ParseMapGenie(html, "death-stranding-2");
+        Assert.Single(maps);
+        Assert.Equal("Australia", maps[0].Title);
+
+        var redirected = """
+            <html><head>
+            <title>Mexico Interactive Map | Map Genie</title>
+            <meta property="og:title" content="Mexico Interactive Map | Map Genie" />
+            <meta property="og:image" content="https://media.mapgenie.io/mexico.jpg" />
+            </head></html>
+            """;
+        var single = UsefulSources.ParseMapGenie(redirected, "hades", "https://mapgenie.io/hades/maps/mexico");
+        Assert.Single(single);
+        Assert.Equal("Mexico", single[0].Title);
+        Assert.Equal("https://mapgenie.io/hades/maps/mexico", single[0].Url);
+        Assert.Equal("https://media.mapgenie.io/mexico.jpg", single[0].ImageUrl);
+    }
+
+    [Fact]
+    public async Task Collect_UsesWebViewThenFirecrawl_AndKeepsCachedMaps()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "genie-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var fields = new LinkFields("Hades", "1145360", "");
+            var challenge = new ChallengeHandler();
+            var web = new FakeWebView();
+            var viaWeb = await UsefulCollector.CollectAsync(
+                root, "1145360", fields, null, null, null, challenge, pause: TimeSpan.Zero, webView: web, useWebViewFallback: true);
+            Assert.True(web.Calls > 0);
+            Assert.DoesNotContain(challenge.Urls, url => url.Contains("firecrawl", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(viaWeb.MapGenie, card => card.Title == "Mexico");
+            Assert.False(viaWeb.MapGenieChallenged);
+
+            var fireRoot = Path.Combine(root, "fire");
+            Directory.CreateDirectory(fireRoot);
+            var fire = new ChallengeHandler { FirecrawlHtml = MapHtml };
+            var viaFire = await UsefulCollector.CollectAsync(
+                fireRoot, "1145360", fields, null, null, "fc-key", fire, pause: TimeSpan.Zero, webView: web, useWebViewFallback: false);
+            Assert.Contains(fire.Urls, url => url.Contains("firecrawl", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(viaFire.MapGenie, card => card.Title == "Mexico");
+
+            var cached = new UsefulDocument
+            {
+                MapGenie = [new MapCard { Title = "Mexico", Url = "https://mapgenie.io/hades/maps/mexico" }]
+            };
+            UsefulStore.Save(root, "1145360", cached);
+            var failed = new ChallengeHandler();
+            var kept = await UsefulCollector.CollectAsync(
+                root, "1145360", fields, null, null, null, failed, pause: TimeSpan.Zero, webView: null, useWebViewFallback: false);
+            Assert.True(kept.MapGenieChallenged);
+            Assert.Contains(kept.MapGenie, card => card.Title == "Mexico" && card.Url.Contains("/maps/", StringComparison.Ordinal));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    private const string MapHtml = """<a class="card game-item" href="/hades/maps/mexico"><h4 class="card-title">Mexico</h4></a>""";
+
+    private sealed class FakeWebView : IWebViewHtmlFetcher
+    {
+        public int Calls { get; private set; }
+
+        public Task<(string FinalUrl, string Html)?> FetchAsync(string url, CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            return Task.FromResult<(string, string)?>((url, MapHtml));
+        }
+    }
+
+    private sealed class ChallengeHandler : HttpMessageHandler
+    {
+        public List<string> Urls { get; } = new();
+        public string? FirecrawlHtml { get; set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var url = request.RequestUri?.AbsoluteUri ?? "";
+            Urls.Add(url);
+            if (url.Contains("firecrawl", StringComparison.OrdinalIgnoreCase) && FirecrawlHtml != null)
+            {
+                var json = "{\"data\":{\"html\":" + System.Text.Json.JsonSerializer.Serialize(FirecrawlHtml) + "}}";
+                return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent(json) });
+            }
+
+            if (url.Contains("mapgenie.io", StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                {
+                    Content = new StringContent("<html>Client Challenge</html>")
+                });
+            }
+
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NotFound) { Content = new StringContent("missing") });
+        }
     }
 }
 

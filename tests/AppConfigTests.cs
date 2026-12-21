@@ -53,6 +53,37 @@ public class AppConfigTests : IDisposable
         Assert.Equal(7, settings.DisplayDuration);
         Assert.Equal("Ctrl+Shift+H", settings.RecentAchievementsShortcut);
         Assert.Equal(5, settings.RecentAchievementsCount);
+        Assert.True(settings.UseWebViewFallback);
+        Assert.True(config.UseWebViewFallback);
+    }
+
+    [Fact]
+    public void UseWebViewFallback_RoundTripsAndDefaultsOnWhenOmitted()
+    {
+        File.WriteAllText(_settingsPath, $$"""
+        {
+          "gseSavesPaths": "{{_gseSavesDir.Replace("\\", "\\\\")}}",
+          "gamesPaths": "C:\\Games",
+          "displayDuration": 7,
+          "recentAchievementsCount": 5
+        }
+        """);
+        Assert.True(new AppConfig(_settingsPath).UseWebViewFallback);
+
+        File.WriteAllText(_settingsPath, $$"""
+        {
+          "gseSavesPaths": "{{_gseSavesDir.Replace("\\", "\\\\")}}",
+          "gamesPaths": "C:\\Games",
+          "displayDuration": 7,
+          "recentAchievementsCount": 5,
+          "useWebViewFallback": false
+        }
+        """);
+        var config = new AppConfig(_settingsPath);
+        Assert.False(config.UseWebViewFallback);
+        config.UpdateConfigValue(nameof(SettingsData.UseWebViewFallback), true);
+        Assert.True(new AppConfig(_settingsPath).UseWebViewFallback);
+        Assert.Contains("useWebViewFallback", File.ReadAllText(_settingsPath));
     }
 
     [Fact]

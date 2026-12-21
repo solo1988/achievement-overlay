@@ -28,7 +28,7 @@ public readonly record struct DetailFocus(bool Browser, string Value);
 /// </summary>
 public partial class OverlayPanelWindow : Window
 {
-    private readonly IReadOnlyList<GameAchievementList> _games;
+    private readonly List<GameAchievementList> _games;
     private readonly string _screenshotRoot;
     private readonly bool _tipsEnabled;
     private readonly int _libraryColumns = 4;
@@ -53,6 +53,7 @@ public partial class OverlayPanelWindow : Window
     private readonly IReadOnlyList<string> _linkTemplates;
     private readonly IReadOnlyDictionary<string, string> _linkOverrides;
     private readonly string? _firecrawlKey;
+    private readonly bool _useWebViewFallback;
 
     public OverlayPanelWindow(
         IReadOnlyList<GameAchievementList> games,
@@ -66,7 +67,8 @@ public partial class OverlayPanelWindow : Window
         IEnumerable<string>? savesRoots = null,
         IEnumerable<string>? linkTemplates = null,
         IReadOnlyDictionary<string, string>? linkOverrides = null,
-        string? firecrawlKey = null)
+        string? firecrawlKey = null,
+        bool useWebViewFallback = true)
     {
         _games = AchievementCatalog.SortGames(games);
         _screenshotRoot = screenshotRoot;
@@ -79,6 +81,7 @@ public partial class OverlayPanelWindow : Window
         _linkTemplates = linkTemplates?.ToList() ?? LinkTemplates.DefaultLines().ToList();
         _linkOverrides = linkOverrides ?? new Dictionary<string, string>();
         _firecrawlKey = firecrawlKey;
+        _useWebViewFallback = useWebViewFallback;
         InitializeComponent();
         Panel.LayoutTransform = new ScaleTransform(_uiScalePercent / 100.0, _uiScalePercent / 100.0);
         var alpha = (byte)Math.Round(_backdropPercent / 100.0 * 255);
@@ -102,6 +105,57 @@ public partial class OverlayPanelWindow : Window
     public bool Library => _nav.Library;
 
     public PanelFilter CurrentFilter => _nav.Filter;
+
+    /// <summary>The game under the library cursor, or the game whose achievements are open.</summary>
+    public string? SelectedAppId
+    {
+        get
+        {
+            if (!_nav.Library)
+                return _game?.AppId;
+            if (_nav.Index < 0 || _nav.Index >= _cards.Count)
+                return null;
+            return _cards[_nav.Index].Game?.AppId;
+        }
+    }
+
+    /// <summary>
+    /// Replaces fallback titles with Steam names. The library cursor stays on the same AppID even
+    /// when the new names change the sort order.
+    /// </summary>
+    public void ApplyNames(IReadOnlyDictionary<string, string> names)
+    {
+        if (names == null || names.Count == 0)
+            return;
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.Invoke(() => ApplyNames(names));
+            return;
+        }
+
+        var selected = SelectedAppId;
+        for (var i = 0; i < _games.Count; i++)
+        {
+            if (names.TryGetValue(_games[i].AppId, out var name) && !string.IsNullOrWhiteSpace(name))
+                _games[i] = _games[i].WithName(name);
+        }
+
+        var sorted = AchievementCatalog.SortGames(_games);
+        _games.Clear();
+        _games.AddRange(sorted);
+
+        if (_game != null && names.TryGetValue(_game.AppId, out var current) && !string.IsNullOrWhiteSpace(current))
+            _game = _game.WithName(current);
+
+        if (_nav.Library && selected != null)
+        {
+            var index = _games.FindIndex(game => game.AppId == selected);
+            if (index >= 0)
+                _nav = _nav with { Index = index };
+        }
+
+        Render();
+    }
 
     public event Action? Dismissed;
 
@@ -938,7 +992,15 @@ public partial class OverlayPanelWindow : Window
             args.Handled = true;
             try
             {
-                await UsefulCollector.CollectAsync(_usefulRoot, game.AppId, fields, _linkTemplates, _linkOverrides, _firecrawlKey);
+                await UsefulCollector.CollectAsync(
+                    _usefulRoot,
+                    game.AppId,
+                    fields,
+                    _linkTemplates,
+                    _linkOverrides,
+                    _firecrawlKey,
+                    webView: WebViewHtmlFetcher.Shared,
+                    useWebViewFallback: _useWebViewFallback);
             }
             catch (Exception ex)
             {
