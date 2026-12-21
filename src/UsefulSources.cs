@@ -38,7 +38,14 @@ public sealed class HltbTimes
 public static class UsefulSources
 {
     public static bool IsClientChallenge(string? html)
-        => !string.IsNullOrEmpty(html) && html.Contains("Client Challenge", StringComparison.OrdinalIgnoreCase);
+    {
+        if (string.IsNullOrEmpty(html))
+            return false;
+        return html.Contains("Client Challenge", StringComparison.OrdinalIgnoreCase)
+            || html.Contains("/_fs-ch-", StringComparison.OrdinalIgnoreCase)
+            || html.Contains("fst-post-back", StringComparison.OrdinalIgnoreCase)
+            || html.Contains("js-challenge", StringComparison.OrdinalIgnoreCase);
+    }
 
     public static IReadOnlyList<MapCard> ParseMapMaster(string html)
     {

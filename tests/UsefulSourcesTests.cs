@@ -208,6 +208,85 @@ public class LinkTemplateTests
 public class MapGenieParseTests
 {
     [Fact]
+    public void IsClientChallenge_RecognizesFastlyMarkersWithoutTheChallengeTitle()
+    {
+        Assert.True(UsefulSources.IsClientChallenge("<html><script src=\"/_fs-ch-1T1wmsGaOgGaSxcX/script.js\"></script></html>"));
+        Assert.True(UsefulSources.IsClientChallenge("<form id=\"fst-post-back\"></form>"));
+        Assert.True(UsefulSources.IsClientChallenge("<div class=\"js-challenge\"></div>"));
+        Assert.False(UsefulSources.IsClientChallenge("<html><body>Vale Sangora</body></html>"));
+    }
+
+    [Fact]
+    public async Task Collect_AsksJinaWhenWebViewReturnsAStubWithNoMaps()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "stub-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var fields = new LinkFields("The Blood of Dawnwalker", "9001", "");
+            var handler = new StubThenJinaHandler();
+            var web = new StubWebView();
+            var found = await UsefulCollector.CollectAsync(
+                root,
+                "9001",
+                fields,
+                null,
+                null,
+                null,
+                handler,
+                pause: TimeSpan.Zero,
+                webView: web,
+                useWebViewFallback: true,
+                useJinaReaderFallback: true);
+            Assert.True(web.Calls > 0);
+            Assert.Contains(handler.Urls, url => url.StartsWith("https://r.jina.ai/https://mapgenie.io/the-blood-of-dawnwalker", StringComparison.Ordinal));
+            Assert.Contains(found.MapGenie, card => card.Title == "Vale Sangora");
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    private sealed class StubWebView : IWebViewHtmlFetcher
+    {
+        public int Calls { get; private set; }
+
+        public Task<(string FinalUrl, string Html)?> FetchAsync(string url, CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            var stub = "<html><body>" + new string('x', 4100) + "</body></html>";
+            return Task.FromResult<(string, string)?>((url, stub));
+        }
+    }
+
+    private sealed class StubThenJinaHandler : HttpMessageHandler
+    {
+        public List<string> Urls { get; } = new();
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var url = request.RequestUri?.AbsoluteUri ?? "";
+            Urls.Add(url);
+            if (url.StartsWith("https://r.jina.ai/", StringComparison.OrdinalIgnoreCase))
+            {
+                const string html = """<a class="card h-100 game-item" href="https://mapgenie.io/the-blood-of-dawnwalker/maps/vale-sangora"><h4 class="card-title">Vale Sangora</h4></a>""";
+                return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent(html) });
+            }
+
+            if (url.Contains("mapgenie.io", StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                {
+                    Content = new StringContent("<html>Client Challenge</html>")
+                });
+            }
+
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NotFound) { Content = new StringContent("missing") });
+        }
+    }
+
+    [Fact]
     public void ParseMapGenie_DropsRelatedGamesAndBuildsASingleMapPage()
     {
         var html = """

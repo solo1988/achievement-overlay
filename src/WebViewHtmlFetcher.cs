@@ -129,6 +129,7 @@ public sealed class WebViewHtmlFetcher : IWebViewHtmlFetcher
                 var lastUrl = url;
                 var lastLength = 0;
                 var lastChallenge = true;
+                var lastReady = "";
                 step = "poll";
                 while (!total.IsCancellationRequested)
                 {
@@ -136,17 +137,20 @@ public sealed class WebViewHtmlFetcher : IWebViewHtmlFetcher
                     {
                         var hrefJson = await web.ExecuteScriptAsync("location.href").WaitAsync(total.Token).ConfigureAwait(true);
                         lastUrl = JsonSerializer.Deserialize<string>(hrefJson) ?? lastUrl;
+                        var readyJson = await web.ExecuteScriptAsync("document.readyState").WaitAsync(total.Token).ConfigureAwait(true);
+                        lastReady = JsonSerializer.Deserialize<string>(readyJson) ?? lastReady;
                         var htmlJson = await web.ExecuteScriptAsync("document.documentElement.outerHTML").WaitAsync(total.Token).ConfigureAwait(true);
                         var html = JsonSerializer.Deserialize<string>(htmlJson) ?? "";
                         firstUrl ??= lastUrl;
                         lastLength = html.Length;
                         lastChallenge = IsChallenge(html);
-                        if (!lastChallenge
+                        if (string.Equals(lastReady, "complete", StringComparison.OrdinalIgnoreCase)
+                            && !lastChallenge
                             && html.Length > 1000
                             && !string.IsNullOrWhiteSpace(lastUrl)
                             && !lastUrl.Equals("about:blank", StringComparison.OrdinalIgnoreCase))
                         {
-                            Logger.Info($"WebView2 {url}: poll first={firstUrl} last={lastUrl} length={lastLength} challenge={lastChallenge} at {clock.ElapsedMilliseconds} ms");
+                            Logger.Info($"WebView2 {url}: poll first={firstUrl} last={lastUrl} readyState={lastReady} length={lastLength} challenge={lastChallenge} at {clock.ElapsedMilliseconds} ms");
                             Logger.Info($"WebView2 {url}: succeeded at {clock.ElapsedMilliseconds} ms");
                             return (lastUrl, html);
                         }
@@ -159,7 +163,7 @@ public sealed class WebViewHtmlFetcher : IWebViewHtmlFetcher
                     await Task.Delay(400, total.Token).ConfigureAwait(true);
                 }
 
-                Logger.Warn($"WebView2 {url}: poll first={firstUrl} last={lastUrl} length={lastLength} challenge={lastChallenge}");
+                Logger.Warn($"WebView2 {url}: poll first={firstUrl} last={lastUrl} readyState={lastReady} length={lastLength} challenge={lastChallenge}");
                 total.Token.ThrowIfCancellationRequested();
                 return null;
             }
@@ -196,5 +200,9 @@ public sealed class WebViewHtmlFetcher : IWebViewHtmlFetcher
 
     private static bool IsChallenge(string? html)
         => UsefulSources.IsClientChallenge(html)
-            || (!string.IsNullOrEmpty(html) && html.Contains("Just a moment", StringComparison.OrdinalIgnoreCase));
+            || (!string.IsNullOrEmpty(html) && (
+                html.Contains("Just a moment", StringComparison.OrdinalIgnoreCase)
+                || html.Contains("/_fs-ch-", StringComparison.OrdinalIgnoreCase)
+                || html.Contains("fst-post-back", StringComparison.OrdinalIgnoreCase)
+                || html.Contains("js-challenge", StringComparison.OrdinalIgnoreCase)));
 }
