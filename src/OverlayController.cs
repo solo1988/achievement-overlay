@@ -194,7 +194,8 @@ public sealed class OverlayController : IDisposable
             _config.UsefulGameUrls,
             _config.FirecrawlApiKey,
             _config.UseWebViewFallback,
-            _config.UseJinaReaderFallback);
+            _config.UseJinaReaderFallback,
+            _config.UseGameBackground);
         if (backdrop != null)
             window.SetBackdrop(backdrop);
         window.Dismissed += () =>

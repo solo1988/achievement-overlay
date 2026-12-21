@@ -310,6 +310,17 @@
                                 </StackPanel>
                             </Border>
 
+                            <Border Style="{StaticResource Card}">
+                                <DockPanel>
+                                    <CheckBox x:Name="GameBackgroundCheck" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="18,0,0,0" />
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource CardTitle}" Text="Use game artwork as overlay background" />
+                                        <TextBlock Style="{StaticResource CardDescription}"
+                                                   Text="Shows the game's Steam artwork behind the overlay. The backdrop opacity still controls how much shows through." />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+
                             <Border Style="{StaticResource Card}" Padding="0">
                                 <StackPanel>
                                     <DockPanel Margin="14,12">

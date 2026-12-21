@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.Net.Http;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -55,6 +56,10 @@ public partial class OverlayPanelWindow : Window
     private readonly string? _firecrawlKey;
     private readonly bool _useWebViewFallback;
     private readonly bool _useJinaReaderFallback;
+    private readonly bool _useGameBackground;
+    private readonly GameBackgroundCache _backgrounds;
+    private string? _artAppId;
+    private CancellationTokenSource? _artLoad;
 
     public OverlayPanelWindow(
         IReadOnlyList<GameAchievementList> games,
@@ -70,7 +75,9 @@ public partial class OverlayPanelWindow : Window
         IReadOnlyDictionary<string, string>? linkOverrides = null,
         string? firecrawlKey = null,
         bool useWebViewFallback = true,
-        bool useJinaReaderFallback = true)
+        bool useJinaReaderFallback = true,
+        bool useGameBackground = false,
+        GameBackgroundCache? backgrounds = null)
     {
         _games = AchievementCatalog.SortGames(games);
         _screenshotRoot = screenshotRoot;
@@ -85,7 +92,13 @@ public partial class OverlayPanelWindow : Window
         _firecrawlKey = firecrawlKey;
         _useWebViewFallback = useWebViewFallback;
         _useJinaReaderFallback = useJinaReaderFallback;
+        _useGameBackground = useGameBackground;
+        _backgrounds = backgrounds ?? new GameBackgroundCache(
+            Path.Combine(AppContext.BaseDirectory, "cache"),
+            new HttpClient { Timeout = TimeSpan.FromSeconds(20) });
         InitializeComponent();
+        ArtLayer.Opacity = _backdropPercent / 100.0;
+        Closed += (_, _) => _artLoad?.Cancel();
         Panel.LayoutTransform = new ScaleTransform(_uiScalePercent / 100.0, _uiScalePercent / 100.0);
         var alpha = (byte)Math.Round(_backdropPercent / 100.0 * 255);
         Scrim.Background = new SolidColorBrush(Color.FromArgb(alpha, 0x08, 0x0A, 0x10));
@@ -161,6 +174,88 @@ public partial class OverlayPanelWindow : Window
     }
 
     public event Action? Dismissed;
+
+    private void RefreshGameArt()
+    {
+        if (!_useGameBackground)
+            return;
+
+        var appId = SelectedAppId;
+        if (string.IsNullOrEmpty(appId))
+        {
+            ShowGameArt(null);
+            return;
+        }
+
+        if (string.Equals(_artAppId, appId, StringComparison.Ordinal) && ArtLayer.Visibility == Visibility.Visible)
+            return;
+
+        var cached = _backgrounds.Existing(appId);
+        if (cached != null)
+        {
+            ShowGameArt(cached, appId);
+            return;
+        }
+
+        ShowGameArt(null);
+        _artLoad?.Cancel();
+        _artLoad = new CancellationTokenSource();
+        var token = _artLoad.Token;
+        _ = LoadGameArtAsync(appId, token);
+    }
+
+    private async Task LoadGameArtAsync(string appId, CancellationToken token)
+    {
+        try
+        {
+            await Task.Delay(120, token).ConfigureAwait(false);
+            var path = await _backgrounds.EnsureAsync(appId, enabled: true, token).ConfigureAwait(false);
+            if (path == null || token.IsCancellationRequested)
+                return;
+            await Dispatcher.InvokeAsync(() =>
+            {
+                if (!token.IsCancellationRequested && string.Equals(SelectedAppId, appId, StringComparison.Ordinal))
+                    ShowGameArt(path, appId);
+            });
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private void ShowGameArt(string? path, string? appId = null)
+    {
+        if (string.IsNullOrEmpty(path) || !File.Exists(path))
+        {
+            GameArt.Source = null;
+            ArtLayer.Visibility = Visibility.Collapsed;
+            Scrim.Visibility = Visibility.Visible;
+            _artAppId = null;
+            return;
+        }
+
+        try
+        {
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.UriSource = new Uri(path);
+            image.EndInit();
+            image.Freeze();
+            GameArt.Source = image;
+            ArtLayer.Visibility = Visibility.Visible;
+            Scrim.Visibility = Visibility.Collapsed;
+            _artAppId = appId;
+        }
+        catch (Exception ex) when (ex is IOException or NotSupportedException or InvalidOperationException)
+        {
+            Logger.Warn($"Game artwork: {ex.Message}");
+            GameArt.Source = null;
+            ArtLayer.Visibility = Visibility.Collapsed;
+            Scrim.Visibility = Visibility.Visible;
+            _artAppId = null;
+        }
+    }
 
     public void SetBackdrop(string? pngPath)
     {
@@ -553,6 +648,7 @@ public partial class OverlayPanelWindow : Window
         }
 
         RenderDetails(game);
+        RefreshGameArt();
         Hints.Text = HintText();
         var offset = _nav.Scroll * DetailLine;
         var link = _nav.LinkIndex;
