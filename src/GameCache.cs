@@ -186,10 +186,19 @@ public sealed class GameCache
                 .ThenBy(d => d, StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
+            var metadataPath = Path.Combine(ordered[0], "achievements.json");
+            if (_cache.TryGetValue(appId, out var existing)
+                && !GameExecutableFinder.IsGeneratorPath(existing.MetadataPath)
+                && GameExecutableFinder.IsGeneratorPath(metadataPath))
+            {
+                Logger.Info($"  Kept real install for appid={appId} over generator folder '{metadataPath}'");
+                continue;
+            }
+
             _cache[appId] = new GameInfo
             {
                 AppId = appId,
-                MetadataPath = Path.Combine(ordered[0], "achievements.json"),
+                MetadataPath = metadataPath,
                 GameName = gameName,
                 SettingsDirs = ordered
             };

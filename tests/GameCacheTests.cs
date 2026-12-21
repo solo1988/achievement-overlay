@@ -415,6 +415,25 @@ public class GameCacheTests : IDisposable
     }
 
     [Fact]
+    public void ScanAll_PrefersARealInstallOverAGeneratorFolder()
+    {
+        var achievementsJson = """[{"name": "ACH01", "displayName": "Test"}]""";
+        var generator = Path.Combine(_tempDir, "GENERATE_ACHIEVS", "Hades");
+        Directory.CreateDirectory(Path.Combine(generator, "steam_settings"));
+        File.WriteAllText(Path.Combine(generator, "steam_appid.txt"), "1145360");
+        File.WriteAllText(Path.Combine(generator, "steam_settings", "achievements.json"), achievementsJson);
+        var real = CreateGameDir("Hades", "1145360", achievementsJson);
+
+        var cache = new GameCache(new[] { Path.Combine(_tempDir, "GENERATE_ACHIEVS"), Path.Combine(_tempDir, "games") });
+        cache.ScanAll();
+
+        var info = cache.LookupCached("1145360");
+        Assert.NotNull(info);
+        Assert.StartsWith(real, info!.MetadataPath, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("GENERATE_ACHIEVS", info.MetadataPath, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void ScanAll_HiddenSettingsFolder_IsStillFound()
     {
         // Repacks hide steam_settings routinely; the default enumeration skips hidden entries, which

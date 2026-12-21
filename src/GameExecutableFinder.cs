@@ -11,12 +11,26 @@ public static class GameExecutableFinder
 {
     private static readonly string[] SkipFolders =
     [
-        "_CommonRedist", "Redist", "DirectX", "Support", "Installers", "steam_settings", "ThirdParty"
+        "_CommonRedist", "Redist", "DirectX", "Support", "Installers", "steam_settings", "ThirdParty",
+        "GENERATE_ACHIEVS", "generate_emu_config", "_OUTPUT"
     ];
+
+    public static bool IsGeneratorPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return false;
+
+        var parts = path.Replace('/', '\\').Split('\\', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Any(part => part.Equals("GENERATE_ACHIEVS", StringComparison.OrdinalIgnoreCase)))
+            return true;
+
+        return path.Contains("generate_emu_config", StringComparison.OrdinalIgnoreCase)
+            || path.Contains("_OUTPUT", StringComparison.OrdinalIgnoreCase);
+    }
 
     public static string? Find(string? installRoot, string? gameName)
     {
-        if (string.IsNullOrWhiteSpace(installRoot) || !Directory.Exists(installRoot))
+        if (string.IsNullOrWhiteSpace(installRoot) || !Directory.Exists(installRoot) || IsGeneratorPath(installRoot))
             return null;
 
         string? best = null;
@@ -77,7 +91,9 @@ public static class GameExecutableFinder
             || name.Contains("prereq", StringComparison.Ordinal)
             || name.Contains("crash", StringComparison.Ordinal)
             || Starts(name, "easyanticheat", "battleye", "steam", "coldclient", "webhelper", "cef")
-            || Starts(name, "updater", "config", "settings", "editor", "server", "benchmark", "7z");
+            || Starts(name, "updater", "config", "settings", "editor", "server", "benchmark", "7z")
+            || name.Contains("generate_emu_config", StringComparison.Ordinal)
+            || name.Contains("generate_achievs", StringComparison.Ordinal);
     }
 
     private static IEnumerable<string> Enumerate(string root, int depth, int maxDepth)

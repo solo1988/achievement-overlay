@@ -66,6 +66,8 @@ public partial class OverlayPanelWindow : Window
     private SteamStoreDetails? _overview;
     private int _mediaIndex;
     private string? _overviewAppId;
+    private string? _overviewLoadingAppId;
+    private string? _overviewFailedAppId;
 
     public OverlayPanelWindow(
         IReadOnlyList<GameAchievementList> games,
@@ -91,7 +93,7 @@ public partial class OverlayPanelWindow : Window
         _launcher = launcher;
         _store = store ?? new SteamStoreDetailsCache(
             Path.Combine(AppContext.BaseDirectory, "cache"),
-            new HttpClient { Timeout = TimeSpan.FromSeconds(8) });
+            new HttpClient { Timeout = TimeSpan.FromSeconds(15) });
         _config = config;
         _games = AchievementCatalog.SortGames(games);
         _screenshotRoot = screenshotRoot;
@@ -260,9 +262,9 @@ public partial class OverlayPanelWindow : Window
             ArtLayer.Visibility = Visibility.Visible;
             _artAppId = appId;
         }
-        catch (Exception ex) when (ex is IOException or NotSupportedException or InvalidOperationException)
+        catch (Exception ex)
         {
-            Logger.Warn($"Game artwork: {ex.Message}");
+            Logger.Error($"Game artwork: {ex}");
             GameArt.Source = null;
             ArtLayer.Visibility = Visibility.Collapsed;
             _artAppId = null;
@@ -283,9 +285,9 @@ public partial class OverlayPanelWindow : Window
             image.Freeze();
             Backdrop.Source = image;
         }
-        catch (Exception ex) when (ex is IOException or NotSupportedException or InvalidOperationException)
+        catch (Exception ex)
         {
-            Logger.Warn($"Panel backdrop: {ex.Message}");
+            Logger.Error($"Panel backdrop: {ex}");
         }
     }
 
@@ -430,6 +432,18 @@ public partial class OverlayPanelWindow : Window
     }
 
     private void ActivateCard()
+    {
+        try
+        {
+            ActivateCardCore();
+        }
+        catch (Exception ex)
+        {
+            Logger.Error($"Activate card: {ex}");
+        }
+    }
+
+    private void ActivateCardCore()
     {
         if (_nav.Index < 0 || _nav.Index >= _cards.Count)
             return;
@@ -599,6 +613,18 @@ public partial class OverlayPanelWindow : Window
 
     private void Render()
     {
+        try
+        {
+            RenderCore();
+        }
+        catch (Exception ex)
+        {
+            Logger.Error($"Overlay render: {ex}");
+        }
+    }
+
+    private void RenderCore()
+    {
         _cards = BuildCards();
         if (_cards.Count == 0)
             _nav = _nav with { Index = 0 };
@@ -664,7 +690,7 @@ public partial class OverlayPanelWindow : Window
                 Tabs.Children.Add(Pill(UiText.T("Карты"), _nav.Useful == UsefulTab.Maps));
                 Tabs.Children.Add(Pill(UiText.T("Путеводители"), _nav.Useful == UsefulTab.Guides));
             }
-            else
+            else if (_nav.Section == PanelSection.Achievements)
             {
                 foreach (var filter in PanelNavigator.FilterOrder)
                 {
@@ -957,9 +983,9 @@ public partial class OverlayPanelWindow : Window
                     cover.Source = LoadArt(path);
             });
         }
-        catch (Exception ex) when (ex is IOException or NotSupportedException or InvalidOperationException)
+        catch (Exception ex)
         {
-            Logger.Warn($"Game header {appId}: {ex.Message}");
+            Logger.Error($"Game header {appId}: {ex}");
         }
     }
 
@@ -975,9 +1001,9 @@ public partial class OverlayPanelWindow : Window
             image.Freeze();
             return image;
         }
-        catch (Exception ex) when (ex is IOException or NotSupportedException or InvalidOperationException)
+        catch (Exception ex)
         {
-            Logger.Warn($"Game artwork: {ex.Message}");
+            Logger.Error($"Game artwork: {ex}");
             return null;
         }
     }
@@ -1426,8 +1452,16 @@ public partial class OverlayPanelWindow : Window
             var back = _fromLibrary
                 ? (_keyboard ? "Esc — к играм" : "B — к играм")
                 : (_keyboard ? "Esc — закрыть" : "B — закрыть");
+            var sections = _fromLibrary ? "1/2/3" : "1/2";
+            if (_nav.Section == PanelSection.Overview)
+            {
+                if (_keyboard)
+                    return "← → — медиа    Enter — играть    " + sections + " — раздел    " + back;
+                return "крестовина — медиа    A — играть    L2/R2 — раздел    " + back;
+            }
+
             if (_keyboard)
-                return "↑↓ — выбор    Enter или → — подсказки    Q / E — фильтр    1/2 — раздел    " + back;
+                return "↑↓ — выбор    Enter или → — подсказки    Q / E — фильтр    " + sections + " — раздел    " + back;
             return "↑↓ — выбор    A или → — подсказки    L1 / R1 — фильтр    L2/R2 — раздел    " + back;
         }
 
