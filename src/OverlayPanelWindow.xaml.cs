@@ -795,19 +795,10 @@ public partial class OverlayPanelWindow : Window
             ProgressText.Text = game.Summary;
             Progress.Value = game.TotalCount == 0 ? 0 : (double)game.EarnedCount / game.TotalCount;
             Panel.VerticalAlignment = VerticalAlignment.Stretch;
-            if (_nav.Section == PanelSection.Overview)
-            {
-                DetailColumn.Width = new GridLength(0);
-                DetailPane.Visibility = Visibility.Collapsed;
-                ListPane.Margin = new Thickness(0);
-            }
-            else
-            {
-                DetailColumn.Width = new GridLength(2, GridUnitType.Star);
-                DetailPane.Visibility = Visibility.Visible;
-                ListPane.Margin = new Thickness(0, 0, 16, 0);
-                PaintPanes();
-            }
+            DetailColumn.Width = new GridLength(2, GridUnitType.Star);
+            DetailPane.Visibility = Visibility.Visible;
+            ListPane.Margin = new Thickness(0, 0, 16, 0);
+            PaintPanes();
         }
 
         TopTabs.Children.Clear();
@@ -905,7 +896,10 @@ public partial class OverlayPanelWindow : Window
         if (_nav.Library || game == null)
             return;
         if (_nav.Section == PanelSection.Overview)
+        {
+            Detail.Children.Add(OverviewDetail());
             return;
+        }
         if (_nav.Section == PanelSection.Useful)
         {
             RenderUseful(game);

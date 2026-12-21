@@ -128,24 +128,22 @@ public partial class OverlayPanelWindow
         if (game == null)
             return root;
 
+        root.Children.Add(OverviewCover(game));
+
         var exe = _launcher?.ResolveExe(game.AppId, game.GameName);
-        var hero = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
-        var cover = OverviewCover(game);
-        DockPanel.SetDock(cover, Dock.Left);
-        hero.Children.Add(cover);
-        var actions = new WrapPanel { Margin = new Thickness(16, 8, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        var actions = new StackPanel { Margin = new Thickness(0, 0, 0, 8) };
         var playLabel = _keyboard ? UiText.T("Play") : "[X] " + UiText.T("Play");
-        var play = ActionButton(playLabel, !string.IsNullOrEmpty(exe), primary: true);
+        var play = OverviewAction(playLabel, !string.IsNullOrEmpty(exe), primary: true);
         play.Click += (_, _) => LaunchCurrentGame();
         actions.Children.Add(play);
 
-        var choose = ActionButton(_launcher?.HasManualExe(game.AppId) == true ? UiText.T("Change .exe") : UiText.T("Choose .exe"), true);
+        var choose = OverviewAction(_launcher?.HasManualExe(game.AppId) == true ? UiText.T("Change .exe") : UiText.T("Choose .exe"), true);
         choose.Click += (_, _) => ChooseExecutable(game);
         actions.Children.Add(choose);
 
         if (_launcher?.HasManualExe(game.AppId) == true)
         {
-            var reset = ActionButton(UiText.T("Reset .exe"), true);
+            var reset = OverviewAction(UiText.T("Reset .exe"), true);
             reset.Click += (_, _) =>
             {
                 _launcher.ClearManualExe(game.AppId);
@@ -154,60 +152,77 @@ public partial class OverlayPanelWindow
             actions.Children.Add(reset);
         }
 
-        hero.Children.Add(actions);
-        root.Children.Add(hero);
+        root.Children.Add(actions);
         root.Children.Add(Label(
-            string.IsNullOrEmpty(exe) ? UiText.T("No executable") : exe,
+            string.IsNullOrEmpty(exe) ? UiText.T("No executable") : Path.GetFileName(exe),
             13, false));
+        root.Children.Add(Label(game.Summary, 14, true));
+        var playtime = HeaderMeta(game);
+        if (!string.IsNullOrWhiteSpace(playtime))
+            root.Children.Add(Label(playtime, 13, false));
+        return root;
+    }
 
-        var details = _overviewAppId == game.AppId ? _overview : _store.Existing(game.AppId);
-        if (details != null)
+    private UIElement OverviewDetail()
+    {
+        try
         {
-            _overview = details;
-            _overviewAppId = game.AppId;
-            _overviewFailedAppId = null;
+            return OverviewDetailCore();
         }
-        else if (_overviewFailedAppId == game.AppId)
+        catch (Exception ex)
         {
-            root.Children.Add(Label(UiText.T("Could not load Steam store details"), 15, true));
-            var retry = ActionButton(UiText.T("Retry"), true);
-            retry.Click += (_, _) =>
+            Logger.Error($"Overview detail: {ex}");
+            return Label(UiText.T("Could not load Steam store details"), 16, true);
+        }
+    }
+
+    internal UIElement OverviewDetailCore()
+    {
+        var game = CurrentGame();
+        var root = new StackPanel();
+        if (game == null)
+            return root;
+
+        var details = CurrentOverviewDetails(game);
+        if (details == null)
+        {
+            if (_overviewFailedAppId == game.AppId)
             {
-                _overviewFailedAppId = null;
-                _ = LoadOverviewAsync(game.AppId);
-                Render();
-            };
-            root.Children.Add(retry);
-        }
-        else
-        {
-            root.Children.Add(Label(UiText.T("Loading from Steam…"), 15, false));
-            if (_overviewLoadingAppId != game.AppId)
-                _ = LoadOverviewAsync(game.AppId);
+                root.Children.Add(Label(UiText.T("Could not load Steam store details"), 15, true));
+                var retry = ActionButton(UiText.T("Retry"), true);
+                retry.Click += (_, _) =>
+                {
+                    _overviewFailedAppId = null;
+                    _ = LoadOverviewAsync(game.AppId);
+                    Render();
+                };
+                root.Children.Add(retry);
+            }
+            else
+            {
+                root.Children.Add(Label(UiText.T("Loading from Steam…"), 15, false));
+                if (_overviewLoadingAppId != game.AppId)
+                    _ = LoadOverviewAsync(game.AppId);
+            }
+
+            return root;
         }
 
         var meta = new List<string>();
-        if (details != null)
-        {
-            if (details.Developers.Count > 0)
-                meta.Add(string.Join(", ", details.Developers));
-            if (details.Publishers.Count > 0)
-                meta.Add(string.Join(", ", details.Publishers));
-            if (!string.IsNullOrWhiteSpace(details.ReleaseDate))
-                meta.Add(details.ReleaseDate);
-            if (details.Genres.Count > 0)
-                meta.Add(string.Join(", ", details.Genres));
-        }
+        if (details.Developers.Count > 0)
+            meta.Add(string.Join(", ", details.Developers));
+        if (details.Publishers.Count > 0)
+            meta.Add(string.Join(", ", details.Publishers));
+        if (!string.IsNullOrWhiteSpace(details.ReleaseDate))
+            meta.Add(details.ReleaseDate);
+        if (details.Genres.Count > 0)
+            meta.Add(string.Join(", ", details.Genres));
+        if (meta.Count > 0)
+            root.Children.Add(Label(string.Join("   ", meta), 14, false));
 
-        var playtime = HeaderMeta(game);
-        if (!string.IsNullOrWhiteSpace(playtime))
-            meta.Add(playtime);
-        meta.Add(game.Summary);
-        root.Children.Add(Label(string.Join("   ", meta), 14, false));
-
-        if (!string.IsNullOrWhiteSpace(details?.ShortDescription))
+        if (!string.IsNullOrWhiteSpace(details.ShortDescription))
             root.Children.Add(Label(details.ShortDescription, 16, true));
-        if (!string.IsNullOrWhiteSpace(details?.About))
+        if (!string.IsNullOrWhiteSpace(details.About))
             root.Children.Add(Label(details.About, 14, false));
 
         try
@@ -222,16 +237,40 @@ public partial class OverlayPanelWindow
         return root;
     }
 
+    private SteamStoreDetails? CurrentOverviewDetails(GameAchievementList game)
+    {
+        var details = _overviewAppId == game.AppId ? _overview : _store.Existing(game.AppId);
+        if (details == null)
+            return null;
+        _overview = details;
+        _overviewAppId = game.AppId;
+        _overviewFailedAppId = null;
+        return details;
+    }
+
+    private static System.Windows.Controls.Button OverviewAction(string text, bool enabled, bool primary = false)
+    {
+        var button = ActionButton(text, enabled, primary);
+        button.HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch;
+        button.Margin = new Thickness(0, 0, 0, 8);
+        return button;
+    }
+
     private FrameworkElement OverviewCover(GameAchievementList game)
     {
         var frame = new Border
         {
-            Width = 230,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch,
             Height = 108,
             CornerRadius = new CornerRadius(12),
             Background = new SolidColorBrush(Color.FromArgb(0xCC, 0x10, 0x12, 0x18)),
             ClipToBounds = true,
-            Margin = new Thickness(0, 0, 4, 0)
+            Margin = new Thickness(0, 0, 0, 12)
+        };
+        frame.SizeChanged += (_, e) =>
+        {
+            if (e.NewSize.Width > 0)
+                frame.Height = Math.Max(72, e.NewSize.Width * 215.0 / 460.0);
         };
         var image = new Image { Stretch = Stretch.UniformToFill };
         frame.Child = image;
