@@ -241,6 +241,8 @@ public static class PanelNavigator
         var order = includeOverview
             ? new[] { PanelSection.Overview, PanelSection.Achievements, PanelSection.Useful }
             : new[] { PanelSection.Achievements, PanelSection.Useful };
+        if (!includeOverview && section == PanelSection.Overview)
+            section = PanelSection.Achievements;
         var index = Array.IndexOf(order, section);
         if (index < 0)
             index = 0;

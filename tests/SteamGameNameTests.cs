@@ -57,7 +57,7 @@ public class SteamGameNameTests : IDisposable
 
         Assert.Equal("Dota 2", learned["570"]);
         Assert.False(learned.ContainsKey("1"));
-        Assert.Contains(handler.Urls, url => url.Contains("appids=570", StringComparison.Ordinal) && url.Contains("l=english", StringComparison.Ordinal));
+        Assert.Contains(handler.Urls, url => url.Contains("appids=570", StringComparison.Ordinal) && url.Contains("cc=us", StringComparison.Ordinal) && url.Contains("l=english", StringComparison.Ordinal));
 
         using var again = new SteamGameNameCache(path, online: false);
         Assert.Equal("Dota 2", again.Resolve("570", "folder"));

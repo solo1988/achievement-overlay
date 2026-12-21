@@ -30,6 +30,7 @@ public class GameBackgroundCacheTests
             Assert.Equal(Path.Combine(root, "42", "background.jpg"), path);
             Assert.True(File.Exists(path));
             Assert.Equal(GameBackgroundCache.AppDetailsUrl("42"), handler.Urls[0]);
+            Assert.Contains("cc=us", handler.Urls[0]);
             Assert.Contains("l=english", handler.Urls[0]);
             Assert.Equal(GameBackgroundCache.CandidateUrls("42")[0], handler.Urls[1]);
             Assert.Contains(handler.Urls, url => url.Contains("shared.fastly", StringComparison.Ordinal) && url.Contains(BackgroundHash, StringComparison.Ordinal));
@@ -58,7 +59,7 @@ public class GameBackgroundCacheTests
             Assert.Empty(headers.Urls);
             var headerPath = await headerCache.EnsureHeaderAsync("42", enabled: true);
             Assert.Equal(Path.Combine(root, "headers", "42", "header.jpg"), headerPath);
-            Assert.Contains(headers.Urls, url => url.Contains("appdetails", StringComparison.Ordinal) && url.Contains("l=english", StringComparison.Ordinal));
+            Assert.Contains(headers.Urls, url => url.Contains("appdetails", StringComparison.Ordinal) && url.Contains("cc=us", StringComparison.Ordinal) && url.Contains("l=english", StringComparison.Ordinal));
             Assert.Contains(headers.Urls, url => url.Contains("shared.fastly", StringComparison.Ordinal) && url.Contains(HeaderHash, StringComparison.Ordinal));
             Assert.DoesNotContain(headers.Urls, url => url.Contains("shared.akamai", StringComparison.Ordinal) && url.Contains(HeaderHash, StringComparison.Ordinal));
             var headerCount = headers.Urls.Count;

@@ -29,7 +29,7 @@ public sealed class GameBackgroundCache
     }
 
     public static string AppDetailsUrl(string appId) =>
-        $"https://store.steampowered.com/api/appdetails?appids={appId}&l=english";
+        $"https://store.steampowered.com/api/appdetails?appids={appId}&cc=us&l=english";
 
     public static IReadOnlyList<string> CandidateUrls(string appId) =>
         BackgroundCandidates(appId, StoreArt.Empty);

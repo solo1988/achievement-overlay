@@ -216,7 +216,23 @@ public class PanelNavigatorTests
         Assert.False(backToLibrary.Close);
         Assert.True(backToLibrary.Nav.Library);
         Assert.Equal(PanelSection.Overview, PanelNavigator.CycleSection(PanelSection.Achievements, -1, true));
+        Assert.Equal(PanelSection.Useful, PanelNavigator.CycleSection(PanelSection.Achievements, 1, true));
+        Assert.Equal(PanelSection.Overview, PanelNavigator.CycleSection(PanelSection.Useful, 1, true));
         Assert.Equal(PanelSection.Useful, PanelNavigator.CycleSection(PanelSection.Achievements, 1, false));
+        Assert.Equal(PanelSection.Achievements, PanelNavigator.CycleSection(PanelSection.Useful, 1, false));
+        Assert.Equal(PanelSection.Useful, PanelNavigator.CycleSection(PanelSection.Achievements, -1, false));
+        Assert.NotEqual(PanelSection.Overview, PanelNavigator.CycleSection(PanelSection.Overview, 1, false));
+        Assert.NotEqual(PanelSection.Overview, PanelNavigator.CycleSection(PanelSection.Overview, -1, false));
+
+        var libraryGame = new PanelNav(false, PanelTab.Achievements, 0, 0, Section: PanelSection.Overview);
+        var fromOverview = PanelNavigator.Apply(libraryGame, PanelCommand.NextSection, 3, 1, true, 0);
+        Assert.Equal(PanelSection.Achievements, fromOverview.Nav.Section);
+        var inGame = new PanelNav(false, PanelTab.Achievements, 0, 0, Section: PanelSection.Achievements);
+        var inGameNext = PanelNavigator.Apply(inGame, PanelCommand.NextSection, 3, 1, false, 0);
+        Assert.Equal(PanelSection.Useful, inGameNext.Nav.Section);
+        var inGameWrap = PanelNavigator.Apply(inGameNext.Nav, PanelCommand.NextSection, 3, 1, false, 0);
+        Assert.Equal(PanelSection.Achievements, inGameWrap.Nav.Section);
+        Assert.NotEqual(PanelSection.Overview, inGameWrap.Nav.Section);
 
         var backClosesGame = PanelNavigator.Apply(inside, PanelCommand.Back, 3, 1, false, 10);
         Assert.True(backClosesGame.Close);

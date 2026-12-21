@@ -176,7 +176,7 @@ public sealed class SteamGameNameCache : IDisposable
         if (_http == null)
             return null;
 
-        var url = $"https://store.steampowered.com/api/appdetails?appids={Uri.EscapeDataString(appId)}&l=english";
+        var url = $"https://store.steampowered.com/api/appdetails?appids={Uri.EscapeDataString(appId)}&cc=us&l=english";
         try
         {
             var json = await _http.GetStringAsync(url, cancellationToken).ConfigureAwait(false);

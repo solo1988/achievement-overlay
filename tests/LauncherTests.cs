@@ -185,6 +185,7 @@ public class LauncherTests
             Assert.Equal("Action", details.Genres[0]);
             Assert.Single(details.Screenshots);
             Assert.Single(details.Movies);
+            Assert.Contains("cc=us", handler.Urls[0]);
             Assert.Contains("l=russian", handler.Urls[0]);
             Assert.True(File.Exists(cache.JsonPath("42")));
             Assert.Equal(details.ShortDescription, cache.Existing("42")!.ShortDescription);
