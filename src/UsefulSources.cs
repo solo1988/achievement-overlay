@@ -116,7 +116,7 @@ public static class UsefulSources
         return list;
     }
 
-    public static IReadOnlyList<MapCard> ParseMapGenie(string html)
+    public static IReadOnlyList<MapCard> ParseMapGenie(string html, string? gameSlug = null, string? finalUrl = null)
     {
         if (IsClientChallenge(html))
             return [];
@@ -124,6 +124,9 @@ public static class UsefulSources
         var list = new List<MapCard>();
         foreach (Match match in Regex.Matches(html ?? "", @"<a[^>]*class=""[^""]*card[^""]*game-item[^""]*""[^>]*href=""([^""]*\/maps\/[^""]+)""[^>]*>(.*?)</a>", RegexOptions.IgnoreCase | RegexOptions.Singleline))
         {
+            var href = Absolute(match.Groups[1].Value, "https://mapgenie.io");
+            if (!BelongsToGame(href, gameSlug))
+                continue;
             var inner = match.Groups[2].Value;
             var img = Regex.Match(inner, @"<img[^>]*class=""[^""]*card-img-top[^""]*""[^>]*src=""([^""]+)""", RegexOptions.IgnoreCase);
             if (!img.Success)
@@ -135,12 +138,75 @@ public static class UsefulSources
             list.Add(new MapCard
             {
                 Title = name,
-                Url = Absolute(match.Groups[1].Value, "https://mapgenie.io"),
+                Url = href,
                 ImageUrl = img.Success ? img.Groups[1].Value : ""
             });
         }
 
+        if (list.Count == 0)
+        {
+            var single = SingleMapCard(html ?? "", gameSlug, finalUrl);
+            if (single != null)
+                list.Add(single);
+        }
+
         return list;
+    }
+
+    public static string? MapGenieSlug(string? url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+            return null;
+        var parts = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length == 0 ? null : parts[0];
+    }
+
+    private static bool BelongsToGame(string href, string? gameSlug)
+    {
+        if (string.IsNullOrWhiteSpace(gameSlug))
+            return true;
+        if (!Uri.TryCreate(href, UriKind.Absolute, out var uri))
+            return false;
+        return uri.AbsolutePath.StartsWith("/" + gameSlug.Trim('/') + "/maps/", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static MapCard? SingleMapCard(string html, string? gameSlug, string? finalUrl)
+    {
+        if (string.IsNullOrWhiteSpace(finalUrl) || !Uri.TryCreate(finalUrl, UriKind.Absolute, out var uri))
+            return null;
+        var parts = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 3 || !parts[1].Equals("maps", StringComparison.OrdinalIgnoreCase))
+            return null;
+        if (!string.IsNullOrWhiteSpace(gameSlug) && !parts[0].Equals(gameSlug, StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        var title = Meta(html, "og:title");
+        if (title.Length == 0)
+        {
+            var match = Regex.Match(html, @"<title[^>]*>(.*?)</title>", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+            title = match.Success ? match.Groups[1].Value : "";
+        }
+
+        title = WebUtility.HtmlDecode(Regex.Replace(title, "<[^>]+>", "")).Trim();
+        title = Regex.Replace(title, @"\s*\|\s*Map Genie.*$", "", RegexOptions.IgnoreCase).Trim();
+        title = Regex.Replace(title, @"\s*Interactive Map\s*$", "", RegexOptions.IgnoreCase).Trim();
+        if (title.Length == 0)
+            title = parts[2].Replace('-', ' ');
+
+        return new MapCard
+        {
+            Title = title,
+            Url = uri.GetLeftPart(UriPartial.Path),
+            ImageUrl = Meta(html, "og:image")
+        };
+    }
+
+    private static string Meta(string html, string property)
+    {
+        var match = Regex.Match(html, @"<meta[^>]+(?:property|name)=""" + Regex.Escape(property) + @"""[^>]+content=""([^""]*)""", RegexOptions.IgnoreCase);
+        if (!match.Success)
+            match = Regex.Match(html, @"<meta[^>]+content=""([^""]*)""[^>]+(?:property|name)=""" + Regex.Escape(property) + @"""", RegexOptions.IgnoreCase);
+        return match.Success ? WebUtility.HtmlDecode(match.Groups[1].Value).Trim() : "";
     }
 
     public static IReadOnlyList<GuideCard> ParsePowerPyx(string html, string gameName)

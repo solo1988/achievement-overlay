@@ -214,6 +214,7 @@ public partial class SettingsWindow : Window
         ScreenshotToggle.IsChecked = _current.ScreenshotOnUnlock;
         ScreenshotFolderBox.Text = _current.ScreenshotFolder ?? "";
         StrategeTipsToggle.IsChecked = _current.LoadStrategeTips;
+        WebViewFallbackCheck.IsChecked = _current.UseWebViewFallback;
         GamepadToggle.IsChecked = _current.GamepadPanelEnabled;
         FillCombo();
         HoldBox.Text = _current.GamepadHoldMs.ToString(CultureInfo.InvariantCulture);
@@ -287,6 +288,7 @@ public partial class SettingsWindow : Window
         ScreenshotOnUnlock = ScreenshotToggle.IsChecked == true,
         ScreenshotFolder = ScreenshotFolderBox.Text.Trim(),
         LoadStrategeTips = StrategeTipsToggle.IsChecked == true,
+        UseWebViewFallback = WebViewFallbackCheck.IsChecked == true,
         GamepadPanelEnabled = GamepadToggle.IsChecked == true,
         GamepadCombo = (ComboBox.SelectedItem as ComboChoice)?.Value ?? nameof(GamepadCombo.ViewMenu),
         GamepadHoldMs = int.TryParse(HoldBox.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var hold) ? hold : _current.GamepadHoldMs,

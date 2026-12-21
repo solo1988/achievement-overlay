@@ -549,6 +549,17 @@
                                 </DockPanel>
                             </Border>
 
+                            <Border Style="{StaticResource Card}" Margin="0,8,0,0">
+                                <DockPanel>
+                                    <CheckBox x:Name="WebViewFallbackCheck" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="18,0,0,0" />
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource CardTitle}" Text="Use hidden WebView2 for JS-protected sites (MapGenie, etc.)" />
+                                        <TextBlock Style="{StaticResource CardDescription}"
+                                                   Text="When a site answers with a JavaScript challenge, the page is opened in a hidden browser. Turn this off to skip that and use Firecrawl if a key is saved." />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+
                             <TextBlock Style="{StaticResource SectionHeading}" Text="External links" Margin="0,22,0,8" />
                             <Border Style="{StaticResource Card}">
                                 <StackPanel>

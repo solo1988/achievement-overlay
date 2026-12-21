@@ -73,6 +73,7 @@ public sealed class AppConfig
     public int RemoteSyncTimeOffsetHours { get { Reload(); return _settings.RemoteSyncTimeOffsetHours; } }
     public bool ScreenshotOnUnlock { get { Reload(); return _settings.ScreenshotOnUnlock; } }
     public bool LoadStrategeTips { get { Reload(); return _settings.LoadStrategeTips; } }
+    public bool UseWebViewFallback { get { Reload(); return _settings.UseWebViewFallback; } }
     public bool GamepadPanelEnabled { get { Reload(); return _settings.GamepadPanelEnabled; } }
     public string GamepadCombo { get { Reload(); return string.IsNullOrWhiteSpace(_settings.GamepadCombo) ? nameof(AchievementOverlay.GamepadCombo.ViewMenu) : _settings.GamepadCombo; } }
     public int GamepadHoldMs { get { Reload(); return _settings.GamepadHoldMs; } }
@@ -337,6 +338,8 @@ public sealed class AppConfig
 
         if (!root.TryGetProperty("loadStrategeTips", out _))
             settings.LoadStrategeTips = true;
+        if (!root.TryGetProperty("useWebViewFallback", out _))
+            settings.UseWebViewFallback = true;
 
         if (!root.TryGetProperty("gamepadPanelEnabled", out _))
             settings.GamepadPanelEnabled = true;
@@ -690,6 +693,10 @@ public sealed class SettingsData
     /// </summary>
     [JsonPropertyName("loadStrategeTips")]
     public bool LoadStrategeTips { get; set; }
+
+    /// <summary>Absent reads as on. A hidden WebView2 is used when a site answers with a JS challenge.</summary>
+    [JsonPropertyName("useWebViewFallback")]
+    public bool UseWebViewFallback { get; set; } = true;
 
     [JsonPropertyName("gamepadPanelEnabled")]
     public bool GamepadPanelEnabled { get; set; }

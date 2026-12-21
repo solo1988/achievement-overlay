@@ -37,6 +37,7 @@
   "screenshotOnUnlock": true,
   "screenshotFolder": "",
   "loadStrategeTips": true,
+  "useWebViewFallback": true,
   "gamepadPanelEnabled": true,
   "gamepadCombo": "ViewMenu",
   "gamepadHoldMs": 500,

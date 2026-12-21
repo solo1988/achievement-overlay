@@ -65,7 +65,9 @@ public static class UsefulCollector
         string? firecrawlKey,
         HttpMessageHandler? handler = null,
         CancellationToken cancellationToken = default,
-        TimeSpan? pause = null)
+        TimeSpan? pause = null,
+        IWebViewHtmlFetcher? webView = null,
+        bool useWebViewFallback = true)
     {
         var document = UsefulStore.Load(root, appId);
         using var http = handler == null
@@ -78,28 +80,37 @@ public static class UsefulCollector
         var wait = pause ?? Gap;
         document.ResolvedUrls ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-        var master = await FirstPage(http, templates, overrides, document, appId, LinkTemplates.MapMaster, fields, firecrawlKey, cancellationToken);
+        var master = await FirstPage(http, templates, overrides, document, appId, LinkTemplates.MapMaster, fields, firecrawlKey, webView, useWebViewFallback, cancellationToken);
         if (master.Html != null)
             document.MapMaster = UsefulSources.ParseMapMaster(master.Html).ToList();
 
         if (wait > TimeSpan.Zero)
             await Task.Delay(wait, cancellationToken);
-        var genie = await FirstPage(http, templates, overrides, document, appId, LinkTemplates.MapGenie, fields, firecrawlKey, cancellationToken);
-        document.MapGenieChallenged = UsefulSources.IsClientChallenge(genie.Html);
-        document.MapGenie = UsefulSources.ParseMapGenie(genie.Html ?? "").ToList();
-        if (document.MapGenie.Count == 0 && genie.Url.Length > 0)
-            document.MapGenie.Add(new MapCard { Title = "MapGenie", Url = genie.Url });
+        var previousMaps = document.MapGenie
+            .Where(card => card.Url.Contains("/maps/", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        var genie = await FirstPage(http, templates, overrides, document, appId, LinkTemplates.MapGenie, fields, firecrawlKey, webView, useWebViewFallback, cancellationToken);
+        document.MapGenieChallenged = genie.Html == null && genie.Challenged;
+        var parsedMaps = UsefulSources.ParseMapGenie(genie.Html ?? "", UsefulSources.MapGenieSlug(genie.Url), genie.Url).ToList();
+        if (parsedMaps.Count > 0)
+            document.MapGenie = parsedMaps;
+        else if (previousMaps.Count > 0)
+            document.MapGenie = previousMaps;
+        else if (genie.Url.Length > 0)
+            document.MapGenie = [new MapCard { Title = "MapGenie", Url = genie.Url }];
+        else
+            document.MapGenie = [];
 
         if (wait > TimeSpan.Zero)
             await Task.Delay(wait, cancellationToken);
-        var pyx = await FirstPage(http, templates, overrides, document, appId, LinkTemplates.PowerPyx, fields, firecrawlKey, cancellationToken);
+        var pyx = await FirstPage(http, templates, overrides, document, appId, LinkTemplates.PowerPyx, fields, firecrawlKey, webView, useWebViewFallback, cancellationToken);
         var guides = new List<GuideCard>();
         if (pyx.Html != null)
             guides.AddRange(UsefulSources.ParsePowerPyx(pyx.Html, fields.Game));
 
         if (wait > TimeSpan.Zero)
             await Task.Delay(wait, cancellationToken);
-        var stop = await FirstPage(http, templates, overrides, document, appId, LinkTemplates.StopGame, fields, firecrawlKey, cancellationToken);
+        var stop = await FirstPage(http, templates, overrides, document, appId, LinkTemplates.StopGame, fields, firecrawlKey, webView, useWebViewFallback, cancellationToken);
         if (stop.Html != null)
             guides.AddRange(UsefulSources.ParseStopGame(stop.Html));
         if (stop.Url.Length > 0 && guides.All(card => !string.Equals(card.Url, stop.Url, StringComparison.OrdinalIgnoreCase)))
@@ -107,7 +118,7 @@ public static class UsefulCollector
 
         if (wait > TimeSpan.Zero)
             await Task.Delay(wait, cancellationToken);
-        var play = await FirstPage(http, templates, overrides, document, appId, LinkTemplates.Playground, fields, firecrawlKey, cancellationToken);
+        var play = await FirstPage(http, templates, overrides, document, appId, LinkTemplates.Playground, fields, firecrawlKey, webView, useWebViewFallback, cancellationToken);
         if (play.Url.Length > 0)
         {
             guides.Add(new GuideCard { Title = "Playground", Url = play.Url, Source = LinkTemplates.Playground });
@@ -197,7 +208,7 @@ public static class UsefulCollector
         }
     }
 
-    private static async Task<(string Url, string? Html)> FirstPage(
+    private static async Task<(string Url, string? Html, bool Challenged)> FirstPage(
         HttpClient http,
         IEnumerable<string>? templates,
         IReadOnlyDictionary<string, string>? overrides,
@@ -206,6 +217,8 @@ public static class UsefulCollector
         string source,
         LinkFields fields,
         string? firecrawlKey,
+        IWebViewHtmlFetcher? webView,
+        bool useWebViewFallback,
         CancellationToken cancellationToken)
     {
         var template = LinkTemplates.TemplateFor(templates, source);
@@ -222,40 +235,75 @@ public static class UsefulCollector
             urls = LinkTemplates.OrderUrls(null, [LinkTemplates.Resolve(templates, overrides, appId, source, fields)], null);
 
         string chosen = urls.Count > 0 ? urls[0] : "";
+        var challenged = false;
         foreach (var url in urls)
         {
-            var (status, body) = await Fetch(http, url, firecrawlKey, cancellationToken);
+            var (status, body, finalUrl, sawChallenge) = await Fetch(http, url, source, firecrawlKey, webView, useWebViewFallback, cancellationToken);
+            challenged |= sawChallenge;
             if (status is < 200 or >= 300 || string.IsNullOrEmpty(body) || UsefulSources.IsClientChallenge(body))
                 continue;
-            document.ResolvedUrls[source] = url;
-            return (url, body);
+            document.ResolvedUrls[source] = finalUrl;
+            return (finalUrl, body, challenged);
         }
 
-        return (chosen, null);
+        return (chosen, null, challenged);
     }
 
-    private static async Task<(int Status, string? Body)> Fetch(HttpClient http, string url, string? firecrawlKey, CancellationToken cancellationToken)
+    private static async Task<(int Status, string? Body, string FinalUrl, bool Challenged)> Fetch(
+        HttpClient http,
+        string url,
+        string source,
+        string? firecrawlKey,
+        IWebViewHtmlFetcher? webView,
+        bool useWebViewFallback,
+        CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(url))
-            return (0, null);
+            return (0, null, url, false);
         try
         {
             using var response = await http.GetAsync(url, cancellationToken);
             var body = await response.Content.ReadAsStringAsync(cancellationToken);
             var status = (int)response.StatusCode;
-            if (status is >= 200 and < 300 && !UsefulSources.IsClientChallenge(body) && !body.Contains("Just a moment", StringComparison.OrdinalIgnoreCase))
-                return (status, body);
+            var finalUrl = response.RequestMessage?.RequestUri?.ToString() ?? url;
+            var challenged = IsChallenge(body);
+            if (source == LinkTemplates.MapGenie)
+                Logger.Info($"MapGenie {url}: HTTP {status}, challenge={challenged}");
+            if (status is >= 200 and < 300 && !challenged)
+                return (status, body, finalUrl, false);
+
+            if (challenged && useWebViewFallback && webView != null)
+            {
+                var rendered = await webView.FetchAsync(url, cancellationToken);
+                var webOk = rendered != null && !IsChallenge(rendered.Value.Html);
+                if (source == LinkTemplates.MapGenie)
+                    Logger.Info($"MapGenie {url}: WebView2 {(webOk ? "succeeded" : "failed")}");
+                if (webOk)
+                    return (200, rendered!.Value.Html, rendered.Value.FinalUrl, true);
+            }
+            else if (challenged && source == LinkTemplates.MapGenie)
+            {
+                Logger.Info($"MapGenie {url}: WebView2 skipped");
+            }
+
             if (string.IsNullOrWhiteSpace(firecrawlKey))
-                return (status, null);
+                return (status, null, finalUrl, challenged);
+
             var scraped = await Firecrawl(http, url, firecrawlKey, cancellationToken);
-            return string.IsNullOrEmpty(scraped) ? (status, null) : (200, scraped);
+            var fireOk = !string.IsNullOrEmpty(scraped) && !IsChallenge(scraped);
+            if (source == LinkTemplates.MapGenie)
+                Logger.Info($"MapGenie {url}: Firecrawl {(fireOk ? "succeeded" : "failed")}");
+            return fireOk ? (200, scraped, finalUrl, challenged) : (status, null, finalUrl, challenged);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
             Logger.Warn($"Useful GET {url}: {ex.Message}");
-            return (0, null);
+            return (0, null, url, false);
         }
     }
+
+    private static bool IsChallenge(string? html)
+        => UsefulSources.IsClientChallenge(html) || (!string.IsNullOrEmpty(html) && html.Contains("Just a moment", StringComparison.OrdinalIgnoreCase));
 
     private static async Task<string?> Firecrawl(HttpClient http, string url, string firecrawlKey, CancellationToken cancellationToken)
     {
