@@ -1,4 +1,7 @@
+using System.IO;
+using System.Net.Http;
 using System.Runtime.ExceptionServices;
+using System.Windows;
 using AchievementOverlay;
 using Xunit;
 
@@ -11,11 +14,30 @@ public class OverlayNameTests
     {
         Sta(() =>
         {
+            var root = Path.Combine(Path.GetTempPath(), "overview-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(Path.Combine(root, "3280350"));
+            File.WriteAllText(Path.Combine(root, "3280350", "store-details.json"), """
+                {"3280350":{"success":true,"data":{
+                  "short_description":"Short",
+                  "about_the_game":"About",
+                  "movies":[
+                    {"id":1,"name":"Trailer","thumbnail":"https://example.test/t.jpg","hls_h264":"https://example.test/t.m3u8"},
+                    {"id":2,"name":"Trailer 2","thumbnail":"https://example.test/t2.jpg","hls_h264":"https://example.test/t2.m3u8"}
+                  ],
+                  "screenshots":[
+                    {"path_thumbnail":"https://example.test/s1.jpg","path_full":"https://example.test/s1f.jpg"},
+                    {"path_thumbnail":"https://example.test/s2.jpg","path_full":"https://example.test/s2f.jpg"}
+                  ]
+                }}}
+                """);
             var game = Game("3280350", "Sam");
-            var window = new OverlayPanelWindow([game], null, "", false);
+            var store = new SteamStoreDetailsCache(root, new HttpClient());
+            var window = new OverlayPanelWindow([game], null, "", false, store: store);
             try
             {
                 window.Apply(PanelCommand.Confirm);
+                Assert.Equal(Visibility.Visible, window.DetailPane.Visibility);
+                Assert.Equal(2, window.DetailColumn.Width.Value);
                 var details = new SteamStoreDetails
                 {
                     ShortDescription = "Short",
@@ -38,6 +60,64 @@ public class OverlayNameTests
                 Assert.NotNull(second);
                 Assert.NotNull(window.OverviewPaneCore());
                 Assert.NotNull(window.OverviewPaneCore());
+                Assert.NotNull(window.OverviewDetailCore());
+                Assert.NotNull(window.OverviewDetailCore());
+                var pane = Assert.IsType<System.Windows.Controls.StackPanel>(window.OverviewPaneCore());
+                Assert.IsType<System.Windows.Controls.Border>(pane.Children[0]);
+                Assert.IsType<System.Windows.Controls.StackPanel>(pane.Children[1]);
+                var detail = Assert.IsType<System.Windows.Controls.StackPanel>(window.OverviewDetailCore());
+                Assert.Contains(detail.Children.OfType<System.Windows.Controls.TextBlock>(), block => block.Text == "Short");
+                Assert.Contains(detail.Children.OfType<System.Windows.Controls.TextBlock>(), block => block.Text == "About");
+                Assert.IsType<System.Windows.Controls.StackPanel>(detail.Children[detail.Children.Count - 1]);
+                var left = Assert.IsType<System.Windows.Controls.StackPanel>(window.Cards.Children[0]);
+                Assert.IsType<System.Windows.Controls.Border>(left.Children[0]);
+                var right = Assert.IsType<System.Windows.Controls.StackPanel>(window.Detail.Children[0]);
+                Assert.IsType<System.Windows.Controls.StackPanel>(right.Children[right.Children.Count - 1]);
+            }
+            finally
+            {
+                window.Close();
+                Directory.Delete(root, true);
+            }
+        });
+    }
+
+    [Fact]
+    public void TrailerPlayer_StopScriptPausesAndClearsTheVideo()
+    {
+        Assert.Contains("pause()", SteamVideoPlayerWindow.StopScript);
+        Assert.Contains("removeAttribute('src')", SteamVideoPlayerWindow.StopScript);
+        Assert.Contains("load()", SteamVideoPlayerWindow.StopScript);
+        Assert.Contains("destroy()", SteamVideoPlayerWindow.StopScript);
+        Assert.Contains("__hls", SteamVideoPlayerWindow.PlayerHtml("https://example.test/t.m3u8"));
+    }
+
+    [Fact]
+    public void Overview_PlayGameAndScreenshotViewerStayOnTheSelectedShot()
+    {
+        Sta(() =>
+        {
+            var game = Game("3280350", "Sam");
+            var window = new OverlayPanelWindow([game], null, "", false);
+            try
+            {
+                window.Apply(PanelCommand.Confirm);
+                window.OpenScreenshotViewer(game,
+                [
+                    new SteamScreenshot { Full = "https://example.test/a.jpg" },
+                    new SteamScreenshot { Full = "https://example.test/b.jpg" }
+                ], 0);
+                Assert.True(window.ScreenshotViewerOpen);
+                Assert.Equal(0, window.ScreenshotViewerIndex);
+                window.Apply(PanelCommand.Right);
+                Assert.Equal(1, window.ScreenshotViewerIndex);
+                window.Apply(PanelCommand.NextTab);
+                Assert.Equal(0, window.ScreenshotViewerIndex);
+                window.Apply(PanelCommand.Back);
+                Assert.False(window.ScreenshotViewerOpen);
+
+                window.Apply(PanelCommand.PlayGame);
+                Assert.False(window.ScreenshotViewerOpen);
             }
             finally
             {

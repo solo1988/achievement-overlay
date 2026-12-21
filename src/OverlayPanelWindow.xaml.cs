@@ -68,6 +68,10 @@ public partial class OverlayPanelWindow : Window
     private string? _overviewAppId;
     private string? _overviewLoadingAppId;
     private string? _overviewFailedAppId;
+    private SteamVideoPlayerWindow? _trailer;
+    private readonly List<SteamScreenshot> _viewerShots = new();
+    private int _viewerIndex;
+    private string? _viewerAppId;
 
     public OverlayPanelWindow(
         IReadOnlyList<GameAchievementList> games,
@@ -130,6 +134,7 @@ public partial class OverlayPanelWindow : Window
         }
 
         Loaded += (_, _) => PlayEntrance();
+        Closed += (_, _) => CloseTrailer();
         PreviewKeyDown += OnKey;
         Render();
     }
@@ -293,10 +298,21 @@ public partial class OverlayPanelWindow : Window
 
     public void Apply(PanelCommand command)
     {
+        if (_trailer != null)
+        {
+            if (command is PanelCommand.Back or PanelCommand.PlayGame)
+                CloseTrailer();
+            return;
+        }
+
         if (_viewerOpen)
         {
-            if (command is PanelCommand.Back or PanelCommand.Left)
+            if (command is PanelCommand.Back)
                 HideViewer();
+            else if (command is PanelCommand.Left or PanelCommand.PreviousTab)
+                StepScreenshot(-1);
+            else if (command is PanelCommand.Right or PanelCommand.NextTab)
+                StepScreenshot(1);
             return;
         }
 
@@ -314,9 +330,15 @@ public partial class OverlayPanelWindow : Window
                 return;
             }
 
-            if (command == PanelCommand.Confirm && _game != null && _launcher?.Launch(_game.AppId, _game.GameName) == true)
+            if (command == PanelCommand.Confirm)
             {
-                Dismissed?.Invoke();
+                OpenSelectedMedia();
+                return;
+            }
+
+            if (command == PanelCommand.PlayGame)
+            {
+                LaunchCurrentGame();
                 return;
             }
         }
@@ -327,13 +349,19 @@ public partial class OverlayPanelWindow : Window
         var move = PanelNavigator.Apply(_nav, command, count, columns, _fromLibrary, DetailMaxScroll(), _focus.Count, PageSize());
         if (move.Close)
         {
+            CloseTrailer();
             Dismissed?.Invoke();
             return;
         }
 
         _nav = move.Nav;
+        if (previous.Section == PanelSection.Overview && _nav.Section != PanelSection.Overview)
+            CloseTrailer();
         if (_nav.Library)
+        {
+            CloseTrailer();
             _game = null;
+        }
         if (!previous.Library && _nav.Library)
             _nav = _nav with { Index = _libraryIndex };
         if (move.OpenLink)
@@ -411,6 +439,7 @@ public partial class OverlayPanelWindow : Window
             System.Windows.Input.Key.Up => PanelCommand.Up,
             System.Windows.Input.Key.Down => PanelCommand.Down,
             System.Windows.Input.Key.Enter => PanelCommand.Confirm,
+            System.Windows.Input.Key.X => PanelCommand.PlayGame,
             System.Windows.Input.Key.Escape => PanelCommand.Back,
             System.Windows.Input.Key.Q => PanelCommand.PreviousTab,
             System.Windows.Input.Key.E => PanelCommand.NextTab,
@@ -534,14 +563,122 @@ public partial class OverlayPanelWindow : Window
     private void HideViewer()
     {
         _viewerOpen = false;
+        _viewerShots.Clear();
+        _viewerAppId = null;
         Viewer.Visibility = Visibility.Collapsed;
         ViewerImage.Source = null;
     }
 
     private void CloseViewer(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
+        if (e.OriginalSource is System.Windows.Controls.Button)
+            return;
         e.Handled = true;
         HideViewer();
+    }
+
+    private void ViewerPrevClick(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        StepScreenshot(-1);
+    }
+
+    private void ViewerNextClick(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        StepScreenshot(1);
+    }
+
+    private void ViewerCloseClick(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        HideViewer();
+    }
+
+    internal void OpenScreenshotViewer(GameAchievementList game, IReadOnlyList<SteamScreenshot> shots, int index)
+    {
+        if (shots.Count == 0)
+            return;
+        _viewerShots.Clear();
+        _viewerShots.AddRange(shots);
+        _viewerIndex = Math.Clamp(index, 0, shots.Count - 1);
+        _viewerAppId = game.AppId;
+        _viewerOpen = true;
+        Viewer.Visibility = Visibility.Visible;
+        ViewerClose.Content = UiText.T("Close");
+        _ = ShowCurrentScreenshotAsync();
+    }
+
+    private void StepScreenshot(int delta)
+    {
+        if (_viewerShots.Count == 0)
+            return;
+        _viewerIndex = (_viewerIndex + delta + _viewerShots.Count) % _viewerShots.Count;
+        _ = ShowCurrentScreenshotAsync();
+    }
+
+    private async Task ShowCurrentScreenshotAsync()
+    {
+        if (!_viewerOpen || _viewerShots.Count == 0 || _viewerAppId == null)
+            return;
+        var shot = _viewerShots[_viewerIndex];
+        var url = string.IsNullOrWhiteSpace(shot.Full) ? shot.Thumbnail : shot.Full;
+        try
+        {
+            var path = await _store.EnsureMediaAsync(_viewerAppId, url, "full-" + _viewerIndex + ".jpg").ConfigureAwait(true);
+            if (!_viewerOpen || path == null)
+                return;
+            var image = LoadArt(path);
+            if (image != null)
+                ViewerImage.Source = image;
+        }
+        catch (Exception ex)
+        {
+            Logger.Error($"Screenshot viewer: {ex}");
+        }
+    }
+
+    internal int ScreenshotViewerIndex => _viewerIndex;
+    internal bool ScreenshotViewerOpen => _viewerOpen;
+
+    private void CloseTrailer()
+    {
+        var trailer = _trailer;
+        _trailer = null;
+        if (trailer == null)
+            return;
+        try
+        {
+            trailer.Close();
+        }
+        catch (Exception ex)
+        {
+            Logger.Error($"Trailer close: {ex}");
+        }
+    }
+
+    private void LaunchCurrentGame()
+    {
+        if (_game != null && _launcher?.Launch(_game.AppId, _game.GameName) == true)
+            Dismissed?.Invoke();
+    }
+
+    private void OpenSelectedMedia()
+    {
+        var items = MediaItems(_overview);
+        if (items.Count == 0 || _game == null)
+            return;
+        _mediaIndex = Math.Clamp(_mediaIndex, 0, items.Count - 1);
+        var current = items[_mediaIndex];
+        if (current.Movie != null)
+        {
+            PlayTrailer(current.Movie);
+            return;
+        }
+
+        var shots = _overview?.Screenshots ?? [];
+        var shotIndex = Math.Max(0, _mediaIndex - (_overview?.Movies.Count ?? 0));
+        OpenScreenshotViewer(_game, shots, shotIndex);
     }
 
     private void ShowFrozen(Image image, string path, int width)
@@ -658,19 +795,10 @@ public partial class OverlayPanelWindow : Window
             ProgressText.Text = game.Summary;
             Progress.Value = game.TotalCount == 0 ? 0 : (double)game.EarnedCount / game.TotalCount;
             Panel.VerticalAlignment = VerticalAlignment.Stretch;
-            if (_nav.Section == PanelSection.Overview)
-            {
-                DetailColumn.Width = new GridLength(0);
-                DetailPane.Visibility = Visibility.Collapsed;
-                ListPane.Margin = new Thickness(0);
-            }
-            else
-            {
-                DetailColumn.Width = new GridLength(2, GridUnitType.Star);
-                DetailPane.Visibility = Visibility.Visible;
-                ListPane.Margin = new Thickness(0, 0, 16, 0);
-                PaintPanes();
-            }
+            DetailColumn.Width = new GridLength(2, GridUnitType.Star);
+            DetailPane.Visibility = Visibility.Visible;
+            ListPane.Margin = new Thickness(0, 0, 16, 0);
+            PaintPanes();
         }
 
         TopTabs.Children.Clear();
@@ -768,7 +896,10 @@ public partial class OverlayPanelWindow : Window
         if (_nav.Library || game == null)
             return;
         if (_nav.Section == PanelSection.Overview)
+        {
+            Detail.Children.Add(OverviewDetail());
             return;
+        }
         if (_nav.Section == PanelSection.Useful)
         {
             RenderUseful(game);
@@ -1461,8 +1592,8 @@ public partial class OverlayPanelWindow : Window
             if (_nav.Section == PanelSection.Overview)
             {
                 if (_keyboard)
-                    return "← → — медиа    Enter — играть    " + sections + " — раздел    " + back;
-                return "крестовина — медиа    A — играть    L2/R2 — раздел    " + back;
+                    return "← → — медиа    Enter — открыть медиа    X — играть    " + sections + " — раздел    " + back;
+                return "крестовина — медиа    A — открыть медиа    X — играть    L2/R2 — раздел    " + back;
             }
 
             if (_keyboard)
