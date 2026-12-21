@@ -49,7 +49,7 @@ public sealed class SteamStoreDetailsCache
     }
 
     public static string DetailsUrl(string appId, string language) =>
-        $"https://store.steampowered.com/api/appdetails?appids={appId}&l={language}";
+        $"https://store.steampowered.com/api/appdetails?appids={appId}&cc=us&l={language}";
 
     public string JsonPath(string appId) => Path.Combine(_root, appId, "store-details.json");
 
