@@ -54,6 +54,7 @@ public partial class OverlayPanelWindow : Window
     private readonly IReadOnlyDictionary<string, string> _linkOverrides;
     private readonly string? _firecrawlKey;
     private readonly bool _useWebViewFallback;
+    private readonly bool _useJinaReaderFallback;
 
     public OverlayPanelWindow(
         IReadOnlyList<GameAchievementList> games,
@@ -68,7 +69,8 @@ public partial class OverlayPanelWindow : Window
         IEnumerable<string>? linkTemplates = null,
         IReadOnlyDictionary<string, string>? linkOverrides = null,
         string? firecrawlKey = null,
-        bool useWebViewFallback = true)
+        bool useWebViewFallback = true,
+        bool useJinaReaderFallback = true)
     {
         _games = AchievementCatalog.SortGames(games);
         _screenshotRoot = screenshotRoot;
@@ -82,6 +84,7 @@ public partial class OverlayPanelWindow : Window
         _linkOverrides = linkOverrides ?? new Dictionary<string, string>();
         _firecrawlKey = firecrawlKey;
         _useWebViewFallback = useWebViewFallback;
+        _useJinaReaderFallback = useJinaReaderFallback;
         InitializeComponent();
         Panel.LayoutTransform = new ScaleTransform(_uiScalePercent / 100.0, _uiScalePercent / 100.0);
         var alpha = (byte)Math.Round(_backdropPercent / 100.0 * 255);
@@ -1000,7 +1003,8 @@ public partial class OverlayPanelWindow : Window
                     _linkOverrides,
                     _firecrawlKey,
                     webView: WebViewHtmlFetcher.Shared,
-                    useWebViewFallback: _useWebViewFallback);
+                    useWebViewFallback: _useWebViewFallback,
+                    useJinaReaderFallback: _useJinaReaderFallback);
             }
             catch (Exception ex)
             {

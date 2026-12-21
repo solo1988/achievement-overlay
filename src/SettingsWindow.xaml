@@ -560,6 +560,17 @@
                                 </DockPanel>
                             </Border>
 
+                            <Border Style="{StaticResource Card}" Margin="0,8,0,0">
+                                <DockPanel>
+                                    <CheckBox x:Name="JinaFallbackCheck" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="18,0,0,0" />
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource CardTitle}" Text="Use r.jina.ai fallback if WebView2 fails" />
+                                        <TextBlock Style="{StaticResource CardDescription}"
+                                                   Text="If the hidden browser does not return the page, the same address is requested through r.jina.ai." />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+
                             <TextBlock Style="{StaticResource SectionHeading}" Text="External links" Margin="0,22,0,8" />
                             <Border Style="{StaticResource Card}">
                                 <StackPanel>
