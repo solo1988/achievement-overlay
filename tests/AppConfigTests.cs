@@ -63,7 +63,9 @@ public class AppConfigTests : IDisposable
         File.WriteAllText(_settingsPath, $$"""
         {
           "gseSavesPaths": "{{_gseSavesDir.Replace("\\", "\\\\")}}",
-          "gamesPaths": "C:\\Games"
+          "gamesPaths": "C:\\Games",
+          "displayDuration": 7,
+          "recentAchievementsCount": 5
         }
         """);
         Assert.True(new AppConfig(_settingsPath).UseWebViewFallback);
@@ -72,6 +74,8 @@ public class AppConfigTests : IDisposable
         {
           "gseSavesPaths": "{{_gseSavesDir.Replace("\\", "\\\\")}}",
           "gamesPaths": "C:\\Games",
+          "displayDuration": 7,
+          "recentAchievementsCount": 5,
           "useWebViewFallback": false
         }
         """);

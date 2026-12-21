@@ -190,10 +190,10 @@ public class LinkTemplateTests
             var url = request.RequestUri?.AbsoluteUri ?? "";
             Urls.Add(url);
             if (url.Contains("maps.example/pinned", StringComparison.Ordinal))
-                return Page("""<a class="card game-item" href="/maps/mexico"><h4 class="card-title">Mexico</h4></a>""");
+                return Page("""<a class="card game-item" href="/pinned/maps/mexico"><h4 class="card-title">Mexico</h4></a>""");
             if (url.Contains("mapgenie.io/death-stranding-2", StringComparison.Ordinal)
                 && !url.Contains("on-the-beach", StringComparison.Ordinal))
-                return Page("""<a class="card game-item" href="/maps/mexico"><h4 class="card-title">Mexico</h4></a>""");
+                return Page("""<a class="card game-item" href="/death-stranding-2/maps/mexico"><h4 class="card-title">Mexico</h4></a>""");
             return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NotFound)
             {
                 Content = new StringContent("missing")
