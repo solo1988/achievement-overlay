@@ -76,6 +76,45 @@ public sealed class AppConfig
     public bool UseWebViewFallback { get { Reload(); return _settings.UseWebViewFallback; } }
     public bool UseJinaReaderFallback { get { Reload(); return _settings.UseJinaReaderFallback; } }
     public bool UseGameBackground { get { Reload(); return _settings.UseGameBackground; } }
+    public bool OpenOverlayOnStartup { get { Reload(); return _settings.OpenOverlayOnStartup; } }
+    public IReadOnlyDictionary<string, string> GameExecutables
+    {
+        get
+        {
+            Reload();
+            return _settings.GameExecutables ?? new Dictionary<string, string>(StringComparer.Ordinal);
+        }
+    }
+
+    public string GameExecutable(string appId)
+    {
+        Reload();
+        return _settings.GameExecutables != null && _settings.GameExecutables.TryGetValue(appId, out var path)
+            ? path
+            : "";
+    }
+
+    public void SetGameExecutable(string appId, string path)
+    {
+        var map = CopyExecutables();
+        if (string.IsNullOrWhiteSpace(appId))
+            return;
+        if (string.IsNullOrWhiteSpace(path))
+            map.Remove(appId);
+        else
+            map[appId] = path.Trim();
+        UpdateConfigValues(new Dictionary<string, object?> { [nameof(SettingsData.GameExecutables)] = map });
+    }
+
+    public void ClearGameExecutable(string appId) => SetGameExecutable(appId, "");
+
+    private Dictionary<string, string> CopyExecutables()
+    {
+        Reload();
+        return _settings.GameExecutables == null
+            ? new Dictionary<string, string>(StringComparer.Ordinal)
+            : new Dictionary<string, string>(_settings.GameExecutables, StringComparer.Ordinal);
+    }
     public bool GamepadPanelEnabled { get { Reload(); return _settings.GamepadPanelEnabled; } }
     public string GamepadCombo { get { Reload(); return string.IsNullOrWhiteSpace(_settings.GamepadCombo) ? nameof(AchievementOverlay.GamepadCombo.ViewMenu) : _settings.GamepadCombo; } }
     public int GamepadHoldMs { get { Reload(); return _settings.GamepadHoldMs; } }
@@ -346,6 +385,11 @@ public sealed class AppConfig
             settings.UseJinaReaderFallback = true;
         if (!root.TryGetProperty("useGameBackground", out _))
             settings.UseGameBackground = false;
+        if (!root.TryGetProperty("openOverlayOnStartup", out _))
+            settings.OpenOverlayOnStartup = true;
+        if (!root.TryGetProperty("gameExecutables", out _))
+            settings.GameExecutables = new Dictionary<string, string>(StringComparer.Ordinal);
+        settings.GameExecutables ??= new Dictionary<string, string>(StringComparer.Ordinal);
 
         if (!root.TryGetProperty("gamepadPanelEnabled", out _))
             settings.GamepadPanelEnabled = true;
@@ -711,6 +755,14 @@ public sealed class SettingsData
     /// <summary>Absent reads as off. Steam artwork is fetched only when this is on.</summary>
     [JsonPropertyName("useGameBackground")]
     public bool UseGameBackground { get; set; }
+
+    /// <summary>Absent reads as on. The overlay opens itself shortly after the tray starts.</summary>
+    [JsonPropertyName("openOverlayOnStartup")]
+    public bool OpenOverlayOnStartup { get; set; } = true;
+
+    /// <summary>Appid to a game executable. A path that still exists wins over auto-detection.</summary>
+    [JsonPropertyName("gameExecutables")]
+    public Dictionary<string, string>? GameExecutables { get; set; }
 
     [JsonPropertyName("gamepadPanelEnabled")]
     public bool GamepadPanelEnabled { get; set; }

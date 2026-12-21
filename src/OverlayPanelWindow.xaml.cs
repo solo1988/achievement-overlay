@@ -57,8 +57,15 @@ public partial class OverlayPanelWindow : Window
     private readonly bool _useJinaReaderFallback;
     private readonly bool _useGameBackground;
     private readonly GameBackgroundCache _backgrounds;
+    private readonly OverlayLauncher? _launcher;
+    private readonly SteamStoreDetailsCache _store;
+    private readonly AppConfig? _config;
     private string? _artAppId;
     private int _artGeneration;
+    private string? _hoverAppId;
+    private SteamStoreDetails? _overview;
+    private int _mediaIndex;
+    private string? _overviewAppId;
 
     public OverlayPanelWindow(
         IReadOnlyList<GameAchievementList> games,
@@ -76,8 +83,16 @@ public partial class OverlayPanelWindow : Window
         bool useWebViewFallback = true,
         bool useJinaReaderFallback = true,
         bool useGameBackground = false,
-        GameBackgroundCache? backgrounds = null)
+        GameBackgroundCache? backgrounds = null,
+        OverlayLauncher? launcher = null,
+        SteamStoreDetailsCache? store = null,
+        AppConfig? config = null)
     {
+        _launcher = launcher;
+        _store = store ?? new SteamStoreDetailsCache(
+            Path.Combine(AppContext.BaseDirectory, "cache"),
+            new HttpClient { Timeout = TimeSpan.FromSeconds(8) });
+        _config = config;
         _games = AchievementCatalog.SortGames(games);
         _screenshotRoot = screenshotRoot;
         _tipsEnabled = tipsEnabled;
@@ -103,7 +118,7 @@ public partial class OverlayPanelWindow : Window
         Scrim.Background = new SolidColorBrush(Color.FromArgb(alpha, 0x08, 0x0A, 0x10));
         if (foreground == null)
         {
-            _nav = new PanelNav(true, PanelTab.Achievements, 0, 0);
+            _nav = new PanelNav(true, PanelTab.Achievements, 0, 0, Shelf: DefaultShelf());
             _fromLibrary = true;
         }
         else
@@ -158,6 +173,8 @@ public partial class OverlayPanelWindow : Window
         var sorted = AchievementCatalog.SortGames(_games);
         _games.Clear();
         _games.AddRange(sorted);
+        if (_nav.Library)
+            _nav = _nav with { Shelf = _nav.Shelf };
 
         if (_game != null && names.TryGetValue(_game.AppId, out var current) && !string.IsNullOrWhiteSpace(current))
             _game = _game.WithName(current);
@@ -179,7 +196,7 @@ public partial class OverlayPanelWindow : Window
         if (!_useGameBackground)
             return;
 
-        var appId = SelectedAppId;
+        var appId = _hoverAppId ?? SelectedAppId;
         if (string.IsNullOrEmpty(appId))
         {
             ShowGameArt(null);
@@ -211,7 +228,7 @@ public partial class OverlayPanelWindow : Window
                 return;
             await Dispatcher.InvokeAsync(() =>
             {
-                if (generation == _artGeneration && string.Equals(SelectedAppId, appId, StringComparison.Ordinal))
+                if (generation == _artGeneration && string.Equals(_hoverAppId ?? SelectedAppId, appId, StringComparison.Ordinal))
                     ShowGameArt(path, appId);
             });
         }
@@ -279,6 +296,27 @@ public partial class OverlayPanelWindow : Window
             if (command is PanelCommand.Back or PanelCommand.Left)
                 HideViewer();
             return;
+        }
+
+        if (!_nav.Library && _nav.Section == PanelSection.Overview)
+        {
+            if (command == PanelCommand.Left)
+            {
+                StepMedia(-1);
+                return;
+            }
+
+            if (command == PanelCommand.Right)
+            {
+                StepMedia(1);
+                return;
+            }
+
+            if (command == PanelCommand.Confirm && _game != null && _launcher?.Launch(_game.AppId, _game.GameName) == true)
+            {
+                Dismissed?.Invoke();
+                return;
+            }
         }
 
         var previous = _nav;
@@ -399,10 +437,7 @@ public partial class OverlayPanelWindow : Window
         switch (card.Kind)
         {
             case "game" when card.Game != null:
-                _libraryIndex = _nav.Index;
-                _game = card.Game;
-                _fromLibrary = true;
-                _nav = new PanelNav(false, PanelTab.Achievements, 0, 0, _openingFilter);
+                OpenLibraryGame(card.Game);
                 break;
             case "youtube" when card.Payload != null:
                 AchievementLinks.Open(card.Payload);
@@ -573,10 +608,10 @@ public partial class OverlayPanelWindow : Window
         var game = CurrentGame();
         if (_nav.Library)
         {
-            TitleText.Text = "Библиотека";
-            SubtitleText.Text = "Игры по последнему открытию";
+            TitleText.Text = UiText.T("Library");
+            SubtitleText.Text = UiText.T("Games by last launch");
             PercentText.Text = "";
-            ProgressText.Text = $"{_games.Count}";
+            ProgressText.Text = $"{LibraryCards().Count}";
             Progress.Value = 0;
             Panel.VerticalAlignment = VerticalAlignment.Stretch;
             DetailColumn.Width = new GridLength(0);
@@ -594,16 +629,34 @@ public partial class OverlayPanelWindow : Window
             ProgressText.Text = game.Summary;
             Progress.Value = game.TotalCount == 0 ? 0 : (double)game.EarnedCount / game.TotalCount;
             Panel.VerticalAlignment = VerticalAlignment.Stretch;
-            DetailColumn.Width = new GridLength(2, GridUnitType.Star);
-            DetailPane.Visibility = Visibility.Visible;
-            ListPane.Margin = new Thickness(0, 0, 16, 0);
-            PaintPanes();
+            if (_nav.Section == PanelSection.Overview)
+            {
+                DetailColumn.Width = new GridLength(0);
+                DetailPane.Visibility = Visibility.Collapsed;
+                ListPane.Margin = new Thickness(0);
+            }
+            else
+            {
+                DetailColumn.Width = new GridLength(2, GridUnitType.Star);
+                DetailPane.Visibility = Visibility.Visible;
+                ListPane.Margin = new Thickness(0, 0, 16, 0);
+                PaintPanes();
+            }
         }
 
         TopTabs.Children.Clear();
         Tabs.Children.Clear();
-        if (game != null)
+        if (_nav.Library)
         {
+            var current = ShelfGames(LibraryShelf.Current).Count;
+            var archive = ShelfGames(LibraryShelf.Archive).Count;
+            Tabs.Children.Add(ShelfPill($"{UiText.T("Current")} ({current})", LibraryShelf.Current));
+            Tabs.Children.Add(ShelfPill($"{UiText.T("Archive")} ({archive})", LibraryShelf.Archive));
+        }
+        else if (game != null)
+        {
+            if (_fromLibrary)
+                TopTabs.Children.Add(Pill(UiText.T("Overview"), _nav.Section == PanelSection.Overview));
             TopTabs.Children.Add(Pill(UiText.T("Ачивки"), _nav.Section == PanelSection.Achievements));
             TopTabs.Children.Add(Pill(UiText.T("Полезное"), _nav.Section == PanelSection.Useful));
             if (_nav.Section == PanelSection.Useful)
@@ -625,6 +678,8 @@ public partial class OverlayPanelWindow : Window
         _selected = null;
         if (_nav.Library)
             Cards.Children.Add(LibraryGrid());
+        else if (_nav.Section == PanelSection.Overview)
+            Cards.Children.Add(OverviewPane());
         else if (_cards.Count == 0)
         {
             Cards.Children.Add(Label(
@@ -682,6 +737,8 @@ public partial class OverlayPanelWindow : Window
         _focus.Clear();
         _linkHosts.Clear();
         if (_nav.Library || game == null)
+            return;
+        if (_nav.Section == PanelSection.Overview)
             return;
         if (_nav.Section == PanelSection.Useful)
         {
@@ -790,6 +847,8 @@ public partial class OverlayPanelWindow : Window
                 if (_cards[i].Game == null)
                     continue;
                 var tile = CoverTile(_cards[i], selected);
+                if (_cards[i].Game != null)
+                    BindLibraryPointer(tile, i, _cards[i].Game!.AppId);
                 if (selected)
                     _selected = tile;
                 grid.Children.Add(tile);
@@ -808,6 +867,8 @@ public partial class OverlayPanelWindow : Window
             body.Children.Add(Label(card.Subtitle, 12, false));
 
             var border = Chrome(body, selected, 280);
+            if (card.Game != null)
+                BindLibraryPointer(border, i, card.Game.AppId);
             if (selected)
                 _selected = border;
             wrap.Children.Add(border);
@@ -1236,6 +1297,8 @@ public partial class OverlayPanelWindow : Window
     {
         if (_nav.Library)
             return LibraryCards();
+        if (_nav.Section == PanelSection.Overview)
+            return new List<OverlayCard>();
         if (_nav.Section == PanelSection.Useful)
             return UsefulList();
 
@@ -1263,7 +1326,7 @@ public partial class OverlayPanelWindow : Window
     }
 
     private List<OverlayCard> LibraryCards()
-        => _games.Select(item => new OverlayCard
+        => ShelfGames(_nav.Shelf).Select(item => new OverlayCard
         {
             Title = item.GameName,
             Subtitle = item.Summary,

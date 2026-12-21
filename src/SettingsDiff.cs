@@ -50,6 +50,9 @@ internal static class SettingsDiff
         AddIfChanged(changed, nameof(SettingsData.UseWebViewFallback), current.UseWebViewFallback, edited.UseWebViewFallback);
         AddIfChanged(changed, nameof(SettingsData.UseJinaReaderFallback), current.UseJinaReaderFallback, edited.UseJinaReaderFallback);
         AddIfChanged(changed, nameof(SettingsData.UseGameBackground), current.UseGameBackground, edited.UseGameBackground);
+        AddIfChanged(changed, nameof(SettingsData.OpenOverlayOnStartup), current.OpenOverlayOnStartup, edited.OpenOverlayOnStartup);
+        if (!SameMap(current.GameExecutables, edited.GameExecutables))
+            changed[nameof(SettingsData.GameExecutables)] = edited.GameExecutables ?? new Dictionary<string, string>();
         AddIfChanged(changed, nameof(SettingsData.GamepadPanelEnabled), current.GamepadPanelEnabled, edited.GamepadPanelEnabled);
         AddIfChanged(changed, nameof(SettingsData.GamepadCombo), current.GamepadCombo, edited.GamepadCombo);
         AddIfChanged(changed, nameof(SettingsData.GamepadHoldMs), current.GamepadHoldMs, edited.GamepadHoldMs);

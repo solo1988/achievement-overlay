@@ -17,8 +17,15 @@ public enum PanelFilter
 
 public enum PanelSection
 {
+    Overview,
     Achievements,
     Useful
+}
+
+public enum LibraryShelf
+{
+    Current,
+    Archive
 }
 
 public enum UsefulTab
@@ -62,7 +69,8 @@ public readonly record struct PanelNav(
     PanelPane Pane = PanelPane.List,
     int LinkIndex = -1,
     PanelSection Section = PanelSection.Achievements,
-    UsefulTab Useful = UsefulTab.Maps);
+    UsefulTab Useful = UsefulTab.Maps,
+    LibraryShelf Shelf = LibraryShelf.Current);
 
 public readonly record struct PanelMove(PanelNav Nav, bool Close, bool Confirm, bool OpenLink = false);
 
@@ -96,7 +104,7 @@ public static class PanelNavigator
         {
             case PanelCommand.NextSection when !nav.Library:
             case PanelCommand.PreviousSection when !nav.Library:
-                var section = nav.Section == PanelSection.Achievements ? PanelSection.Useful : PanelSection.Achievements;
+                var section = CycleSection(nav.Section, command == PanelCommand.NextSection ? 1 : -1, openedFromLibrary);
                 return new PanelMove(nav with { Section = section, Index = 0, Scroll = 0, Pane = PanelPane.List, LinkIndex = -1 }, false, false);
             case PanelCommand.Left when usefulDetails:
                 if (columns > 1 && link > 0 && link % columns != 0)
@@ -139,11 +147,8 @@ public static class PanelNavigator
                 return new PanelMove(nav, false, true);
             case PanelCommand.NextTab when nav.Library:
             case PanelCommand.PreviousTab when nav.Library:
-                var row = Math.Max(1, page) * columns;
-                var libraryIndex = count == 0
-                    ? 0
-                    : Math.Clamp(index + (command == PanelCommand.NextTab ? row : -row), 0, count - 1);
-                return new PanelMove(nav with { Index = libraryIndex }, false, false);
+                var shelf = nav.Shelf == LibraryShelf.Current ? LibraryShelf.Archive : LibraryShelf.Current;
+                return new PanelMove(nav with { Shelf = shelf, Index = 0 }, false, false);
             case PanelCommand.NextTab when inDetails:
             case PanelCommand.PreviousTab when inDetails:
                 return new PanelMove(nav, false, false);
@@ -185,7 +190,7 @@ public static class PanelNavigator
                 return new PanelMove(nav with { Scroll = Math.Max(0, scroll - page) }, false, false);
             case PanelCommand.Back:
                 if (!nav.Library && openedFromLibrary)
-                    return new PanelMove(new PanelNav(true, PanelTab.Achievements, 0, 0), false, false);
+                    return new PanelMove(nav with { Library = true, Index = 0, Scroll = 0, Pane = PanelPane.List, LinkIndex = -1 }, false, false);
                 return new PanelMove(nav, true, false);
             case PanelCommand.Confirm:
                 return new PanelMove(nav with { Index = index }, false, true);
@@ -230,6 +235,20 @@ public static class PanelNavigator
 
     /// <summary>Неполученные, then Полученные, then Все. The panel opens on the first unless settings say otherwise.</summary>
     public static readonly PanelFilter[] FilterOrder = [PanelFilter.NotObtained, PanelFilter.Obtained, PanelFilter.All];
+
+    public static PanelSection CycleSection(PanelSection section, int delta, bool includeOverview)
+    {
+        var order = includeOverview
+            ? new[] { PanelSection.Overview, PanelSection.Achievements, PanelSection.Useful }
+            : new[] { PanelSection.Achievements, PanelSection.Useful };
+        var index = Array.IndexOf(order, section);
+        if (index < 0)
+            index = 0;
+        var next = (index + delta) % order.Length;
+        if (next < 0)
+            next += order.Length;
+        return order[next];
+    }
 
     public static PanelFilter CycleFilter(PanelFilter filter, int delta)
     {

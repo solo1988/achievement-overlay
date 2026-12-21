@@ -12,6 +12,9 @@ public sealed class OverlayController : IDisposable
     private readonly AppConfig _config;
     private readonly Func<IReadOnlyList<GameAchievementList>> _loadGames;
     private readonly Func<string?> _foregroundApp;
+    private readonly Func<string?>? _foregroundExe;
+    private readonly OverlayLauncher? _launcher;
+    private readonly SteamStoreDetailsCache? _store;
     private readonly Func<OverlayPanelWindow, IReadOnlyList<GameAchievementList>, Task>? _refreshNames;
     private readonly ComboDetector _combo = new();
     private readonly StickRepeater _stick = new();
@@ -29,12 +32,18 @@ public sealed class OverlayController : IDisposable
         AppConfig config,
         Func<IReadOnlyList<GameAchievementList>> loadGames,
         Func<string?> foregroundApp,
-        Func<OverlayPanelWindow, IReadOnlyList<GameAchievementList>, Task>? refreshNames = null)
+        Func<OverlayPanelWindow, IReadOnlyList<GameAchievementList>, Task>? refreshNames = null,
+        Func<string?>? foregroundExe = null,
+        OverlayLauncher? launcher = null,
+        SteamStoreDetailsCache? store = null)
     {
         _config = config;
         _loadGames = loadGames;
         _foregroundApp = foregroundApp;
         _refreshNames = refreshNames;
+        _foregroundExe = foregroundExe;
+        _launcher = launcher;
+        _store = store;
         _freezeFile = Path.Combine(AppContext.BaseDirectory, "panel-suspend.pid");
         Recover();
         AppDomain.CurrentDomain.UnhandledException += (_, _) => Resume("unhandled");
@@ -64,6 +73,13 @@ public sealed class OverlayController : IDisposable
         if (_window != null)
             Close("hotkey");
         else
+            Open();
+    }
+
+    /// <summary>Opens the panel when it is not already visible.</summary>
+    public void OpenIfClosed()
+    {
+        if (_window == null)
             Open();
     }
 
@@ -156,7 +172,7 @@ public sealed class OverlayController : IDisposable
         });
     }
 
-    private void Open()
+    public void Open()
     {
         if (_window != null)
             return;
@@ -175,6 +191,13 @@ public sealed class OverlayController : IDisposable
         var foregroundId = _foregroundApp();
         var foreground = foregroundId == null ? null : games.FirstOrDefault(game => game.AppId == foregroundId);
         var inGame = foreground != null;
+        if (inGame && foregroundId != null)
+        {
+            _launcher?.History.RecordLaunch(foregroundId, DateTime.UtcNow);
+            var exe = _foregroundExe?.Invoke();
+            if (!string.IsNullOrWhiteSpace(exe))
+                _launcher?.RememberRunning(foregroundId, exe);
+        }
         string? backdrop = null;
         if (inGame && _config.PauseGameOnPanel)
             backdrop = CaptureBackdrop();
@@ -195,7 +218,10 @@ public sealed class OverlayController : IDisposable
             _config.FirecrawlApiKey,
             _config.UseWebViewFallback,
             _config.UseJinaReaderFallback,
-            _config.UseGameBackground);
+            _config.UseGameBackground,
+            launcher: _launcher,
+            store: _store,
+            config: _config);
         if (backdrop != null)
             window.SetBackdrop(backdrop);
         window.Dismissed += () =>
