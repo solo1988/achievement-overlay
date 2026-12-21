@@ -7,6 +7,46 @@ namespace AchievementOverlay.Tests;
 public class OverlayNameTests
 {
     [Fact]
+    public void Overview_RendersMoviesAndScreenshotsTwiceWithoutAParentConflict()
+    {
+        Sta(() =>
+        {
+            var game = Game("3280350", "Sam");
+            var window = new OverlayPanelWindow([game], null, "", false);
+            try
+            {
+                window.Apply(PanelCommand.Confirm);
+                var details = new SteamStoreDetails
+                {
+                    ShortDescription = "Short",
+                    About = "About",
+                    Movies =
+                    [
+                        new SteamMovie { Id = 1, Name = "Trailer", Thumbnail = "https://example.test/t.jpg", Hls = "https://example.test/t.m3u8" },
+                        new SteamMovie { Id = 2, Name = "Trailer 2", Thumbnail = "https://example.test/t2.jpg", Hls = "https://example.test/t2.m3u8" }
+                    ],
+                    Screenshots =
+                    [
+                        new SteamScreenshot { Thumbnail = "https://example.test/s1.jpg", Full = "https://example.test/s1f.jpg" },
+                        new SteamScreenshot { Thumbnail = "https://example.test/s2.jpg", Full = "https://example.test/s2f.jpg" }
+                    ]
+                };
+
+                var first = window.MediaViewer(game, details);
+                var second = window.MediaViewer(game, details);
+                Assert.NotNull(first);
+                Assert.NotNull(second);
+                Assert.NotNull(window.OverviewPaneCore());
+                Assert.NotNull(window.OverviewPaneCore());
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
     public void ApplyNames_KeepsTheLibrarySelectionAndUpdatesTheOpenGame()
     {
         Sta(() =>

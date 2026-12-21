@@ -121,7 +121,7 @@ public partial class OverlayPanelWindow
         }
     }
 
-    private UIElement OverviewPaneCore()
+    internal UIElement OverviewPaneCore()
     {
         var game = CurrentGame();
         var root = new StackPanel();
@@ -203,7 +203,14 @@ public partial class OverlayPanelWindow
         meta.Add(game.Summary);
         root.Children.Add(Label(string.Join("   ", meta), 14, false));
 
-        root.Children.Add(MediaViewer(game, details));
+        try
+        {
+            root.Children.Add(MediaViewer(game, details));
+        }
+        catch (Exception ex)
+        {
+            Logger.Error($"Overview media viewer: {ex}");
+        }
 
         if (!string.IsNullOrWhiteSpace(details?.ShortDescription))
             root.Children.Add(Label(details.ShortDescription, 16, true));
@@ -213,7 +220,7 @@ public partial class OverlayPanelWindow
         return root;
     }
 
-    private UIElement MediaViewer(GameAchievementList game, SteamStoreDetails? details)
+    internal UIElement MediaViewer(GameAchievementList game, SteamStoreDetails? details)
     {
         var panel = new StackPanel { Margin = new Thickness(0, 8, 0, 12) };
         var items = MediaItems(details);
@@ -270,10 +277,11 @@ public partial class OverlayPanelWindow
                 ClipToBounds = true
             };
             var thumbImage = new Image { Stretch = Stretch.UniformToFill };
-            thumb.Child = thumbImage;
             _ = LoadMediaImageAsync(game.AppId, items[i].PreviewUrl, items[i].FileStem + "-thumb.jpg", thumbImage);
             if (items[i].Movie != null)
             {
+                // The image can belong to only one parent. Put it in the badge grid
+                // before that grid becomes the thumbnail's child.
                 var badge = new Grid();
                 badge.Children.Add(thumbImage);
                 badge.Children.Add(new TextBlock
@@ -285,6 +293,10 @@ public partial class OverlayPanelWindow
                     Foreground = Brushes.White
                 });
                 thumb.Child = badge;
+            }
+            else
+            {
+                thumb.Child = thumbImage;
             }
 
             thumb.MouseLeftButtonUp += (_, args) =>
