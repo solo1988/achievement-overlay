@@ -14,7 +14,7 @@ namespace AchievementOverlay.Tests;
 public class LibraryViewTests
 {
     [Fact]
-    public void Library_ShowsSquareTilesAndUpdatesTheDescriptionAndActionsOnFocus()
+    public void Library_ShowsRectangularTilesAndUpdatesTheDescriptionAndActionsOnFocus()
     {
         Sta(() =>
         {
@@ -38,8 +38,8 @@ public class LibraryViewTests
                     Assert.Equal(2, window.LibraryTiles.Children.Count);
                     foreach (var tile in window.LibraryTiles.Children.OfType<Border>())
                     {
-                        Assert.Equal(tile.Width, tile.Height);
-                        Assert.Equal(144, tile.Width);
+                        Assert.Equal(144, tile.Height);
+                        Assert.Equal(144.0 * 460 / 215, tile.Width, 3);
                     }
 
                     Assert.Contains(Texts(window.LibraryDetails), text => text == "Alpha");
@@ -154,6 +154,9 @@ public class LibraryViewTests
                     Assert.Equal(
                         Path.Combine(cacheRoot, "1", "background.jpg"),
                         (window.GameArt.Source as BitmapImage)?.UriSource.LocalPath);
+                    var frame = Assert.IsType<Grid>(Assert.IsType<Border>(window.LibraryTiles.Children[0]).Child);
+                    Assert.Equal(Stretch.Uniform, Assert.Single(frame.Children.OfType<System.Windows.Controls.Image>()).Stretch);
+                    Assert.Equal(Visibility.Collapsed, Assert.IsType<Border>(frame.Children[0]).Visibility);
 
                     window.Apply(PanelCommand.Right);
                     Assert.Equal(

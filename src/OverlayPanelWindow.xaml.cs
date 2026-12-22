@@ -1248,7 +1248,7 @@ public partial class OverlayPanelWindow : Window
         };
     }
 
-    private async Task LoadHeaderAsync(string appId, Image cover)
+    private async Task LoadHeaderAsync(string appId, Image cover, Action? loaded = null)
     {
         try
         {
@@ -1258,7 +1258,11 @@ public partial class OverlayPanelWindow : Window
             await Dispatcher.InvokeAsync(() =>
             {
                 if (cover.Tag as string == appId)
+                {
                     cover.Source = LoadArt(path);
+                    if (cover.Source != null)
+                        loaded?.Invoke();
+                }
             });
         }
         catch (Exception ex)

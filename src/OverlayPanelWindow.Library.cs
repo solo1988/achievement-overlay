@@ -7,7 +7,9 @@ namespace AchievementOverlay;
 
 public partial class OverlayPanelWindow
 {
-    private const double LibraryTileSize = 144;
+    private const double LibraryTileHeight = 144;
+    private const double LibraryTileAspect = 460.0 / 215.0;
+    private const double LibraryTileWidth = LibraryTileHeight * LibraryTileAspect;
 
     private static readonly Color[] LibraryTilePalette =
     [
@@ -71,8 +73,8 @@ public partial class OverlayPanelWindow
         var game = card.Game!;
         var frame = new Grid
         {
-            Width = LibraryTileSize,
-            Height = LibraryTileSize,
+            Width = LibraryTileWidth,
+            Height = LibraryTileHeight,
             ClipToBounds = true
         };
 
@@ -90,8 +92,8 @@ public partial class OverlayPanelWindow
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center,
                 HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
-                MaxWidth = LibraryTileSize - 24,
-                MaxHeight = LibraryTileSize - 24,
+                MaxWidth = LibraryTileWidth - 24,
+                MaxHeight = LibraryTileHeight - 24,
                 Margin = new Thickness(12)
             }
         };
@@ -101,23 +103,32 @@ public partial class OverlayPanelWindow
         {
             var cover = new Image
             {
-                Stretch = Stretch.UniformToFill,
+                Stretch = Stretch.Uniform,
                 Tag = game.AppId
             };
             RenderOptions.SetBitmapScalingMode(cover, BitmapScalingMode.HighQuality);
             var cached = _backgrounds.ExistingHeader(game.AppId);
             if (cached != null)
+            {
                 cover.Source = LoadArt(cached);
+                if (cover.Source != null)
+                    fallback.Visibility = Visibility.Collapsed;
+            }
             else
-                _ = LoadHeaderAsync(game.AppId, cover);
+            {
+                _ = LoadHeaderAsync(
+                    game.AppId,
+                    cover,
+                    () => fallback.Visibility = Visibility.Collapsed);
+            }
             frame.Children.Add(cover);
         }
 
         var scale = selected ? 1.04 : hovered ? 1.015 : 1.0;
         var tile = new Border
         {
-            Width = LibraryTileSize,
-            Height = LibraryTileSize,
+            Width = LibraryTileWidth,
+            Height = LibraryTileHeight,
             Margin = new Thickness(0, 0, 14, 0),
             CornerRadius = new CornerRadius(12),
             BorderThickness = new Thickness(selected ? 3 : hovered ? 2 : 1),
