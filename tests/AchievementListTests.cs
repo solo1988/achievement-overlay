@@ -336,6 +336,36 @@ public class RunningGameTests
         Assert.Null(none.AppId);
         Assert.Equal(RunningGameHow.None, none.How);
     }
+
+    [Fact]
+    public void ChooseRunning_DoesNotMistakeALastUnlockFileForARunningGame()
+    {
+        var stamps = new[]
+        {
+            new UnlockStamp("10", new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc)),
+            new UnlockStamp("12", new DateTime(2024, 6, 1, 0, 0, 0, DateTimeKind.Utc))
+        };
+
+        var none = RunningGame.ChooseRunning(null, null, Installs, stamps);
+        Assert.Null(none.AppId);
+        Assert.Equal(RunningGameHow.None, none.How);
+
+        var foreground = RunningGame.ChooseRunning(
+            @"C:\Games\Demo\game.exe",
+            new[] { @"C:\Games\Demolition\game.exe" },
+            Installs,
+            stamps);
+        Assert.Equal("10", foreground.AppId);
+        Assert.Equal(RunningGameHow.Foreground, foreground.How);
+
+        var running = RunningGame.ChooseRunning(
+            @"C:\Windows\explorer.exe",
+            new[] { @"C:\Games\Demolition\game.exe" },
+            Installs,
+            stamps);
+        Assert.Equal("12", running.AppId);
+        Assert.Equal(RunningGameHow.RunningProcess, running.How);
+    }
 }
 
 public class ShortcutRulesTests

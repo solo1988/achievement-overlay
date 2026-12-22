@@ -28,6 +28,7 @@ public sealed class TrayApplicationContext : ApplicationContext
     private readonly ToolStripMenuItem _recentItem = null!;
     private readonly ToolStripMenuItem _gameItem = null!;
     private readonly ToolStripMenuItem _allGamesItem = null!;
+    private readonly ToolStripMenuItem _refreshGamesItem = null!;
     private readonly ToolStripMenuItem _pauseItem = null!;
 
     // Rebuilt in place when the settings dialog changes the paths they watch / the keys they bind.
@@ -175,7 +176,7 @@ public sealed class TrayApplicationContext : ApplicationContext
         _panel = new OverlayController(
             _config,
             LoadPanelGames,
-            () => RunningGame.MatchInstall(AppUtilities.GetForegroundProcessPath(), KnownInstalls()),
+            DetectPanelGame,
             RefreshPanelNamesAsync,
             () => AppUtilities.GetForegroundProcessPath(),
             _launcher,
@@ -185,6 +186,9 @@ public sealed class TrayApplicationContext : ApplicationContext
 
         var addGameItem = new ToolStripMenuItem(UiText.T("Add game…"));
         addGameItem.Click += (_, _) => OpenAddGameDialog();
+
+        _refreshGamesItem = new ToolStripMenuItem(UiText.T("Refresh games"));
+        _refreshGamesItem.Click += async (_, _) => await RefreshGamesAsync();
 
         var settingsItem = new ToolStripMenuItem(UiText.T("Settings…"));
         settingsItem.Click += (_, _) => OpenSettingsDialog();
@@ -219,6 +223,7 @@ public sealed class TrayApplicationContext : ApplicationContext
             _gameItem,
             _allGamesItem,
             new ToolStripSeparator(),
+            _refreshGamesItem,
             addGameItem,
             new ToolStripSeparator(),
             _pauseItem,
@@ -467,6 +472,51 @@ public sealed class TrayApplicationContext : ApplicationContext
         {
             _addGameForm.Dispose();
             _addGameForm = null;
+        }
+    }
+
+    /// <summary>
+    /// Re-reads the configured game folders while the app keeps running. The scan itself runs off
+    /// the tray thread; the schema cache and tracking check are updated once it finishes.
+    /// </summary>
+    private async Task RefreshGamesAsync()
+    {
+        _refreshGamesItem.Enabled = false;
+        try
+        {
+            var before = _gameCache.GetAll()
+                .Select(game => game.AppId)
+                .ToHashSet(StringComparer.Ordinal);
+
+            await Task.Run(() => _gameCache.ScanAll()).ConfigureAwait(true);
+            if (_disposed)
+                return;
+
+            RememberSchemas();
+            NotifyTrackingConfiguredForExistingFolders();
+            var after = _gameCache.GetAll();
+            var added = after.Count(game => !before.Contains(game.AppId));
+            Logger.Info($"Game cache refreshed manually: {after.Count} game(s), {added} new.");
+            _ = PrefetchGameNamesAsync();
+
+            _trayIcon?.ShowBalloonTip(
+                3000,
+                "Achievement Overlay",
+                string.Format(UiText.T("Game list refreshed. Found: {0}, new: {1}."), after.Count, added),
+                ToolTipIcon.Info);
+        }
+        catch (Exception ex)
+        {
+            Logger.Error($"Refresh games failed: {ex}");
+            MessageBox.Show(
+                UiText.T("Could not refresh the game list — see overlay.log."),
+                "Achievement Overlay",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
+        }
+        finally
+        {
+            _refreshGamesItem.Enabled = true;
         }
     }
 
@@ -771,6 +821,28 @@ public sealed class TrayApplicationContext : ApplicationContext
         => _gameCache.GetAll()
             .Select(game => new KnownInstall(game.AppId, RunningGame.InstallRoot(game.GameName, game.MetadataPath)))
             .ToList();
+
+    private RunningGameChoice DetectPanelGame()
+    {
+        var installs = KnownInstalls();
+        var foreground = AppUtilities.GetForegroundProcessPath();
+        var match = RunningGame.MatchInstall(foreground, installs);
+        if (match != null)
+            return new RunningGameChoice(match, RunningGameHow.Foreground);
+
+        var running = RunningGame.ChooseRunning(
+            foreground,
+            AppUtilities.GetRunningProcessPaths(),
+            installs,
+            AchievementLibrary.ReadStamps(_config.GseSavesPaths));
+        if (running.AppId != null)
+        {
+            Logger.Info(
+                $"Panel fallback: appid={running.AppId}, how={running.How}, " +
+                $"foreground='{foreground ?? "none"}'");
+        }
+        return running;
+    }
 
     private RunningGameChoice DetectRunningGame()
     {

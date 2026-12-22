@@ -42,7 +42,7 @@ public partial class OverlayPanelWindow
                 Shelf = shelf,
                 Index = 0,
                 Focus = LibraryFocus.Games,
-                Action = LibraryAction.Achievements
+                Action = LibraryAction.Play
             };
             Render();
         };
@@ -63,6 +63,12 @@ public partial class OverlayPanelWindow
 
     private void OpenLibrarySection(LibraryAction action)
     {
+        if (action == LibraryAction.Play)
+        {
+            LaunchLibraryGame();
+            return;
+        }
+
         if (_nav.Index < 0 || _nav.Index >= _cards.Count)
             return;
         var game = _cards[_nav.Index].Game;

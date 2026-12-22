@@ -37,6 +37,7 @@ public enum LibraryFocus
 
 public enum LibraryAction
 {
+    Play,
     Achievements,
     Useful
 }
@@ -63,7 +64,8 @@ public enum PanelCommand
     PreviousLink,
     ScrollDown,
     ScrollUp,
-    PlayGame
+    PlayGame,
+    LaunchGame
 }
 
 /// <summary>Which side of the in-game panel has the pad. The library grid does not use this.</summary>
@@ -86,7 +88,7 @@ public readonly record struct PanelNav(
     UsefulTab Useful = UsefulTab.Maps,
     LibraryShelf Shelf = LibraryShelf.Current,
     LibraryFocus Focus = LibraryFocus.Games,
-    LibraryAction Action = LibraryAction.Achievements);
+    LibraryAction Action = LibraryAction.Play);
 
 public readonly record struct PanelMove(
     PanelNav Nav,
@@ -132,7 +134,7 @@ public static class PanelNavigator
                     Index = 0,
                     Scroll = 0,
                     Focus = LibraryFocus.Games,
-                    Action = LibraryAction.Achievements
+                    Action = LibraryAction.Play
                 },
                 false,
                 false);
@@ -149,9 +151,7 @@ public static class PanelNavigator
                         return new PanelMove(
                             nav with
                             {
-                                Action = nav.Action == LibraryAction.Achievements
-                                    ? LibraryAction.Useful
-                                    : LibraryAction.Achievements
+                                Action = CycleLibraryAction(nav.Action, command == PanelCommand.Right ? 1 : -1)
                             },
                             false,
                             false);
@@ -302,6 +302,20 @@ public static class PanelNavigator
 
     /// <summary>Неполученные, then Полученные, then Все. The panel opens on the first unless settings say otherwise.</summary>
     public static readonly PanelFilter[] FilterOrder = [PanelFilter.NotObtained, PanelFilter.Obtained, PanelFilter.All];
+
+    public static readonly LibraryAction[] ActionOrder =
+        [LibraryAction.Play, LibraryAction.Achievements, LibraryAction.Useful];
+
+    public static LibraryAction CycleLibraryAction(LibraryAction action, int delta)
+    {
+        var index = Array.IndexOf(ActionOrder, action);
+        if (index < 0)
+            index = 0;
+        var next = (index + delta) % ActionOrder.Length;
+        if (next < 0)
+            next += ActionOrder.Length;
+        return ActionOrder[next];
+    }
 
     public static PanelSection CycleSection(PanelSection section, int delta, bool includeOverview)
     {

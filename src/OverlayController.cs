@@ -11,12 +11,13 @@ public sealed class OverlayController : IDisposable
 {
     private readonly AppConfig _config;
     private readonly Func<IReadOnlyList<GameAchievementList>> _loadGames;
-    private readonly Func<string?> _foregroundApp;
+    private readonly Func<RunningGameChoice> _runningGame;
     private readonly Func<string?>? _foregroundExe;
     private readonly OverlayLauncher? _launcher;
     private readonly SteamStoreDetailsCache? _store;
     private readonly Func<OverlayPanelWindow, IReadOnlyList<GameAchievementList>, Task>? _refreshNames;
     private readonly ComboDetector _combo = new();
+    private readonly MenuTapTracker _menuTap = new();
     private readonly StickRepeater _stick = new();
     private readonly StickRepeater _rightStick = new();
     private readonly GameFreezeLedger _freeze = new();
@@ -31,7 +32,7 @@ public sealed class OverlayController : IDisposable
     public OverlayController(
         AppConfig config,
         Func<IReadOnlyList<GameAchievementList>> loadGames,
-        Func<string?> foregroundApp,
+        Func<RunningGameChoice> runningGame,
         Func<OverlayPanelWindow, IReadOnlyList<GameAchievementList>, Task>? refreshNames = null,
         Func<string?>? foregroundExe = null,
         OverlayLauncher? launcher = null,
@@ -39,7 +40,7 @@ public sealed class OverlayController : IDisposable
     {
         _config = config;
         _loadGames = loadGames;
-        _foregroundApp = foregroundApp;
+        _runningGame = runningGame;
         _refreshNames = refreshNames;
         _foregroundExe = foregroundExe;
         _launcher = launcher;
@@ -125,15 +126,18 @@ public sealed class OverlayController : IDisposable
         if (!state.Connected)
         {
             _buttons = GamepadButtons.None;
+            _menuTap.Reset();
             return;
         }
 
+        var menuLaunch = false;
         if (_config.GamepadPanelEnabled)
         {
             ComboDetector.TryParse(_config.GamepadCombo, out var combo);
             var hold = _config.GamepadHoldMs <= 0 ? 500 : _config.GamepadHoldMs;
             if (_combo.Tick(state.Buttons, now, combo, hold))
             {
+                _menuTap.NoteComboFired(state.Buttons);
                 Run(static self =>
                 {
                     if (self._window != null)
@@ -144,6 +148,7 @@ public sealed class OverlayController : IDisposable
             }
         }
 
+        menuLaunch = _menuTap.Tick(state.Buttons);
         if (_window == null)
         {
             _buttons = state.Buttons;
@@ -152,6 +157,8 @@ public sealed class OverlayController : IDisposable
 
         var commands = new List<PanelCommand>();
         commands.AddRange(ComboDetector.Edges(_buttons, state.Buttons));
+        if (menuLaunch)
+            commands.Add(PanelCommand.LaunchGame);
         var stick = _stick.Tick(state.StickX, state.StickY, now);
         if (stick != null)
             commands.Add(stick.Value);
@@ -201,18 +208,26 @@ public sealed class OverlayController : IDisposable
             return;
         }
 
-        var foregroundId = _foregroundApp();
+        var running = _runningGame();
+        var foregroundId = running.AppId;
         var foreground = foregroundId == null ? null : games.FirstOrDefault(game => game.AppId == foregroundId);
         var inGame = foreground != null;
+        var foregroundMatched = inGame && running.How == RunningGameHow.Foreground;
         if (inGame && foregroundId != null)
         {
             _launcher?.History.RecordLaunch(foregroundId, DateTime.UtcNow);
-            var exe = _foregroundExe?.Invoke();
-            if (!string.IsNullOrWhiteSpace(exe))
-                _launcher?.RememberRunning(foregroundId, exe);
+            if (foregroundMatched)
+            {
+                var exe = _foregroundExe?.Invoke();
+                if (!string.IsNullOrWhiteSpace(exe))
+                    _launcher?.RememberRunning(foregroundId, exe);
+            }
         }
+        Logger.Info(foregroundId == null
+            ? "Panel game: no running game"
+            : $"Panel game: appid={foregroundId}, how={running.How}");
         string? backdrop = null;
-        if (inGame && _config.PauseGameOnPanel)
+        if (foregroundMatched && _config.PauseGameOnPanel)
             backdrop = CaptureBackdrop();
 
         var filter = PanelNavigator.OpeningFilter(_config.PanelDefaultFilter, _config.PanelLastFilter);
@@ -257,7 +272,7 @@ public sealed class OverlayController : IDisposable
         window.Width = Math.Max(640, area.Width);
         window.Height = Math.Max(480, area.Height);
 
-        if (inGame && _config.PauseGameOnPanel)
+        if (foregroundMatched && _config.PauseGameOnPanel)
             FreezeForeground();
 
         _window = window;

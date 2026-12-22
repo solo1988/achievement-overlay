@@ -79,6 +79,9 @@ public static class UiText
         Pair("Show recent achievements", "Показать недавние достижения");
         Pair("Pause notifications", "Пауза уведомлений");
         Pair("Resume notifications", "Снова показывать уведомления");
+        Pair("Refresh games", "Обновить список игр");
+        Pair("Game list refreshed. Found: {0}, new: {1}.", "Список игр обновлён. Найдено: {0}, новых: {1}.");
+        Pair("Could not refresh the game list — see overlay.log.", "Не удалось обновить список игр — смотрите overlay.log.");
         Pair("Add game…", "Добавить игру…");
         Pair("Settings…", "Настройки…");
         Pair("Report a problem…", "Сообщить о проблеме…");

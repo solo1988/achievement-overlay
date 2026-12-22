@@ -77,6 +77,23 @@ public static class RunningGame
     }
 
     /// <summary>
+    /// The panel's narrower question: is a tracked game actually running? The unlock file can name
+    /// a game that has just exited, which is right for the achievement list but would keep the
+    /// gamepad panel on it instead of opening the library.
+    /// </summary>
+    public static RunningGameChoice ChooseRunning(
+        string? foregroundExe,
+        IEnumerable<string>? runningExes,
+        IEnumerable<KnownInstall> installs,
+        IEnumerable<UnlockStamp> unlocks)
+    {
+        var choice = Choose(foregroundExe, runningExes, installs, null, unlocks);
+        return choice.How is RunningGameHow.Foreground or RunningGameHow.RunningProcess
+            ? choice
+            : new RunningGameChoice(null, RunningGameHow.None);
+    }
+
+    /// <summary>
     /// The install an executable has to sit inside. That is the directory named
     /// <paramref name="gameName"/> walking up from the schema — the first-level folder under a
     /// configured games path, which is what the scanner named the game after. When the name is not

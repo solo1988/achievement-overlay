@@ -48,8 +48,10 @@ public class LibraryViewTests
                     Assert.Contains(Texts(window.LibraryDetails), text => text == "Alpha full description");
                     Assert.DoesNotContain(Texts(window.LibraryDetails), text => text == "Alpha short");
                     var buttons = ActionButtons(window);
-                    Assert.Equal("Ачивки", buttons[0].Content?.ToString());
-                    Assert.Equal("Полезное", buttons[1].Content?.ToString());
+                    Assert.Equal("Играть", buttons[0].Content?.ToString());
+                    Assert.Equal("Ачивки", buttons[1].Content?.ToString());
+                    Assert.Equal("Полезное", buttons[2].Content?.ToString());
+                    Assert.False(buttons[0].IsEnabled);
 
                     window.Apply(PanelCommand.Right);
                     Assert.Equal("2", window.SelectedAppId);
@@ -58,6 +60,9 @@ public class LibraryViewTests
 
                     window.Apply(PanelCommand.Down);
                     Assert.Equal(LibraryFocus.Actions, window.CurrentLibraryFocus);
+                    Assert.Equal(LibraryAction.Play, window.CurrentLibraryAction);
+                    window.Apply(PanelCommand.Right);
+                    Assert.Equal(LibraryAction.Achievements, window.CurrentLibraryAction);
                     window.Apply(PanelCommand.Right);
                     Assert.Equal(LibraryAction.Useful, window.CurrentLibraryAction);
                     window.Apply(PanelCommand.Up);
@@ -97,6 +102,7 @@ public class LibraryViewTests
                     Assert.Equal("2", window.SelectedAppId);
 
                     window.Apply(PanelCommand.Down);
+                    window.Apply(PanelCommand.Right);
                     window.Apply(PanelCommand.Confirm);
                     Assert.False(window.Library);
                     Assert.Equal(PanelSection.Achievements, window.CurrentSection);
@@ -107,6 +113,7 @@ public class LibraryViewTests
                     Assert.Equal(LibraryFocus.Games, window.CurrentLibraryFocus);
 
                     window.Apply(PanelCommand.Down);
+                    window.Apply(PanelCommand.Right);
                     window.Apply(PanelCommand.Right);
                     window.Apply(PanelCommand.Confirm);
                     Assert.False(window.Library);

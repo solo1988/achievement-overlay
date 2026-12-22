@@ -115,6 +115,44 @@ public sealed class ComboDetector
     }
 }
 
+/// <summary>
+/// A single Menu press opens the selected library game. Menu also takes part in the hold combo that
+/// opens and closes the panel, so a combo suppresses the release of the press that caused it: opening
+/// the panel with View+Menu must not immediately launch the first game when the button comes up.
+/// </summary>
+public sealed class MenuTapTracker
+{
+    private bool _held;
+    private bool _suppressed;
+
+    public void Reset()
+    {
+        _held = false;
+        _suppressed = false;
+    }
+
+    public void NoteComboFired(GamepadButtons buttons)
+    {
+        if ((buttons & GamepadButtons.Menu) != 0)
+            _suppressed = true;
+    }
+
+    /// <summary>True on the tick Menu is released, unless the press was consumed by a combo.</summary>
+    public bool Tick(GamepadButtons buttons)
+    {
+        if ((buttons & GamepadButtons.Menu) != 0)
+        {
+            _held = true;
+            return false;
+        }
+
+        var launch = _held && !_suppressed;
+        _held = false;
+        _suppressed = false;
+        return launch;
+    }
+}
+
 /// <summary>Left stick to a direction, with a repeat so a held stick does not race.</summary>
 public sealed class StickRepeater
 {

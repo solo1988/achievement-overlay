@@ -196,27 +196,47 @@ public partial class OverlayPanelWindow
             Orientation = System.Windows.Controls.Orientation.Horizontal,
             Margin = new Thickness(0, 14, 0, 0)
         };
-        actions.Children.Add(LibraryActionButton(LibraryAction.Achievements, UiText.T("Ачивки")));
-        actions.Children.Add(LibraryActionButton(LibraryAction.Useful, UiText.T("Полезное")));
+        actions.Children.Add(LibraryActionButton(
+            LibraryAction.Play,
+            UiText.T("Play"),
+            _launcher?.HasExe(game.AppId, game.GameName) == true));
+        actions.Children.Add(LibraryActionButton(LibraryAction.Achievements, UiText.T("Ачивки"), true));
+        actions.Children.Add(LibraryActionButton(LibraryAction.Useful, UiText.T("Полезное"), true));
         LibraryDetails.Children.Add(actions);
         _libraryActions = actions;
     }
 
-    private System.Windows.Controls.Button LibraryActionButton(LibraryAction action, string label)
+    private System.Windows.Controls.Button LibraryActionButton(LibraryAction action, string label, bool enabled)
     {
         var focused = _nav.Focus == LibraryFocus.Actions && _nav.Action == action;
-        var button = ActionButton(label, true, primary: focused);
+        var button = ActionButton(label, enabled, primary: focused);
         button.FontSize = 16;
         button.Padding = new Thickness(28, 12, 28, 12);
         button.Margin = new Thickness(0, 0, 12, 0);
+        if (!enabled)
+            button.ToolTip = UiText.T("No executable");
         button.Click += (_, _) =>
         {
             _hoverSelectGeneration++;
             _nav = _nav with { Focus = LibraryFocus.Actions, Action = action };
+            if (action == LibraryAction.Play)
+            {
+                LaunchLibraryGame();
+                return;
+            }
             OpenLibrarySection(action);
             Render();
         };
         return button;
+    }
+
+    private void LaunchLibraryGame()
+    {
+        if (!_nav.Library || _nav.Index < 0 || _nav.Index >= _cards.Count)
+            return;
+        var game = _cards[_nav.Index].Game;
+        if (game != null && _launcher?.Launch(game.AppId, game.GameName) == true)
+            Dismissed?.Invoke();
     }
 
     private SteamStoreDetails? LibraryStoreDetails(GameAchievementList game)

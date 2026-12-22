@@ -329,6 +329,13 @@ public partial class OverlayPanelWindow : Window
             return;
         }
 
+        if (command == PanelCommand.LaunchGame)
+        {
+            if (_nav.Library)
+                LaunchLibraryGame();
+            return;
+        }
+
         if (_trailer != null)
         {
             if (command is PanelCommand.Back or PanelCommand.PlayGame)
@@ -396,6 +403,11 @@ public partial class OverlayPanelWindow : Window
             _nav = _nav with { Index = _libraryIndex };
         if (move.OpenLibraryAction is { } libraryAction)
         {
+            if (libraryAction == LibraryAction.Play)
+            {
+                LaunchLibraryGame();
+                return;
+            }
             OpenLibrarySection(libraryAction);
             Render();
             return;
@@ -1770,7 +1782,7 @@ public partial class OverlayPanelWindow : Window
 
         if (_keyboard)
             return "← → — игра    ↓ — кнопки    Enter — открыть    Q / E — страница    Esc — закрыть";
-        return "крестовина — игра    ↓ — кнопки    A — открыть    LB / RB — страница    B — закрыть";
+        return "крестовина — игра    ↓ — кнопки    A — открыть    Menu — запуск    LB / RB — страница    B — закрыть";
     }
 
     private void PlayEntrance()

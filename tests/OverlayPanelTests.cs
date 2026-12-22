@@ -7,6 +7,24 @@ namespace AchievementOverlay.Tests;
 public class ComboDetectorTests
 {
     [Fact]
+    public void MenuTap_LaunchesOnRelease_ButAComboPressDoesNot()
+    {
+        var tap = new MenuTapTracker();
+
+        Assert.False(tap.Tick(GamepadButtons.Menu));
+        Assert.True(tap.Tick(GamepadButtons.None));
+        Assert.False(tap.Tick(GamepadButtons.None));
+
+        tap.NoteComboFired(GamepadButtons.View | GamepadButtons.Menu);
+        Assert.False(tap.Tick(GamepadButtons.View | GamepadButtons.Menu));
+        Assert.False(tap.Tick(GamepadButtons.View));
+        Assert.False(tap.Tick(GamepadButtons.None));
+
+        Assert.False(tap.Tick(GamepadButtons.Menu));
+        Assert.True(tap.Tick(GamepadButtons.None));
+    }
+
+    [Fact]
     public void ViewAndMenu_FiresOnceAfterTheHold_AndOnlyAfterRelease()
     {
         var detector = new ComboDetector();
@@ -251,17 +269,28 @@ public class PanelNavigatorTests
         var library = new PanelNav(true, PanelTab.Achievements, 0, 0);
         var actions = PanelNavigator.Apply(library, PanelCommand.Down, 3, 3, false, 0).Nav;
         Assert.Equal(LibraryFocus.Actions, actions.Focus);
-        Assert.Equal(LibraryAction.Achievements, actions.Action);
+        Assert.Equal(LibraryAction.Play, actions.Action);
 
         var confirm = PanelNavigator.Apply(actions, PanelCommand.Confirm, 3, 3, false, 0);
         Assert.False(confirm.Confirm);
         Assert.False(confirm.Close);
-        Assert.Equal(LibraryAction.Achievements, confirm.OpenLibraryAction);
+        Assert.Equal(LibraryAction.Play, confirm.OpenLibraryAction);
 
-        var useful = PanelNavigator.Apply(actions, PanelCommand.Right, 3, 3, false, 0).Nav;
+        var achievements = PanelNavigator.Apply(actions, PanelCommand.Right, 3, 3, false, 0).Nav;
+        Assert.Equal(LibraryAction.Achievements, achievements.Action);
+        var openAchievements = PanelNavigator.Apply(achievements, PanelCommand.Confirm, 3, 3, false, 0);
+        Assert.Equal(LibraryAction.Achievements, openAchievements.OpenLibraryAction);
+
+        var useful = PanelNavigator.Apply(achievements, PanelCommand.Right, 3, 3, false, 0).Nav;
         Assert.Equal(LibraryAction.Useful, useful.Action);
         var openUseful = PanelNavigator.Apply(useful, PanelCommand.Confirm, 3, 3, false, 0);
         Assert.Equal(LibraryAction.Useful, openUseful.OpenLibraryAction);
+        Assert.Equal(
+            LibraryAction.Play,
+            PanelNavigator.Apply(useful, PanelCommand.Right, 3, 3, false, 0).Nav.Action);
+        Assert.Equal(
+            LibraryAction.Useful,
+            PanelNavigator.Apply(actions, PanelCommand.Left, 3, 3, false, 0).Nav.Action);
 
         var up = PanelNavigator.Apply(useful, PanelCommand.Up, 3, 3, false, 0);
         Assert.Equal(LibraryFocus.Games, up.Nav.Focus);
@@ -270,7 +299,7 @@ public class PanelNavigatorTests
         var shelf = PanelNavigator.Apply(useful, PanelCommand.NextTab, 3, 3, false, 0);
         Assert.Equal(LibraryShelf.Archive, shelf.Nav.Shelf);
         Assert.Equal(LibraryFocus.Games, shelf.Nav.Focus);
-        Assert.Equal(LibraryAction.Achievements, shelf.Nav.Action);
+        Assert.Equal(LibraryAction.Play, shelf.Nav.Action);
         Assert.False(shelf.OpenLibraryAction.HasValue);
 
         var empty = PanelNavigator.Apply(library, PanelCommand.Down, 0, 1, false, 0).Nav;
