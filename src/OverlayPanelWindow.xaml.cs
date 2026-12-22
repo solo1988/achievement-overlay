@@ -488,7 +488,7 @@ public partial class OverlayPanelWindow : Window
     {
         _powerDialogOpen = true;
         RenderPowerDialog();
-        LibraryActions.Children.Clear();
+        RenderLibraryActions();
         PowerStatus.Visibility = Visibility.Collapsed;
         PowerDialog.Visibility = Visibility.Visible;
         Hints.Text = HintText();
@@ -559,21 +559,37 @@ public partial class OverlayPanelWindow : Window
     }
 
     /// <summary>
-    /// The library's bottom-left action, drawn like the Play button on a game page. It opens the
-    /// power dialog; the same dialog opens with X on the controller from the library.
+    /// The library's bottom-left actions and the power button in the top-right corner. The same
+    /// power dialog opens with X on the controller from the library.
     /// </summary>
     private void RenderLibraryActions()
     {
         LibraryActions.Children.Clear();
+        LibraryHeaderActions.Children.Clear();
         if (!_nav.Library || _powerDialogOpen)
             return;
+
+        if (_cards.Count > 0)
+        {
+            var game = _cards[Math.Clamp(_nav.Index, 0, _cards.Count - 1)].Game;
+            if (game != null)
+            {
+                LibraryActions.Children.Add(LibraryActionButton(
+                    LibraryAction.Play,
+                    UiText.T("Play"),
+                    _launcher?.HasExe(game.AppId, game.GameName) == true));
+                LibraryActions.Children.Add(LibraryActionButton(LibraryAction.Achievements, UiText.T("Ачивки"), true));
+                LibraryActions.Children.Add(LibraryActionButton(LibraryAction.Useful, UiText.T("Полезное"), true));
+            }
+        }
+
         var label = _keyboard ? UiText.T("Shut down computer") : "[X] " + UiText.T("Shut down computer");
         var power = OverviewAction(label, true, primary: true);
-        power.HorizontalAlignment = System.Windows.HorizontalAlignment.Left;
+        power.HorizontalAlignment = System.Windows.HorizontalAlignment.Right;
         power.Margin = new Thickness(0);
         power.ToolTip = UiText.T("Open the power menu");
         power.Click += (_, _) => ShowPowerDialog();
-        LibraryActions.Children.Add(power);
+        LibraryHeaderActions.Children.Add(power);
     }
 
     private static System.Windows.Controls.Button PowerOption(
@@ -1021,10 +1037,11 @@ public partial class OverlayPanelWindow : Window
         if (_nav.Library)
         {
             TitleText.Text = UiText.T("Library");
-            SubtitleText.Text = UiText.T("Games by last launch");
-            PercentText.Text = "";
-            ProgressText.Text = $"{LibraryCards().Count}";
-            Progress.Value = 0;
+            SubtitleText.Text = UiText.LibraryShelfSummary(
+                ShelfGames(_nav.Shelf).Count,
+                _nav.Shelf == LibraryShelf.Archive);
+            HeaderProgress.Visibility = Visibility.Collapsed;
+            LibraryHeaderActions.Visibility = Visibility.Visible;
             Panel.VerticalAlignment = VerticalAlignment.Stretch;
             GamePanes.Visibility = Visibility.Collapsed;
             LibraryPane.Visibility = Visibility.Visible;
@@ -1041,6 +1058,8 @@ public partial class OverlayPanelWindow : Window
             DetailColumn.Width = new GridLength(2, GridUnitType.Star);
             DetailPane.Visibility = Visibility.Visible;
             ListPane.Margin = new Thickness(0, 0, 16, 0);
+            HeaderProgress.Visibility = Visibility.Visible;
+            LibraryHeaderActions.Visibility = Visibility.Collapsed;
             GamePanes.Visibility = Visibility.Visible;
             LibraryPane.Visibility = Visibility.Collapsed;
             PaintPanes();
@@ -1050,10 +1069,8 @@ public partial class OverlayPanelWindow : Window
         Tabs.Children.Clear();
         if (_nav.Library)
         {
-            var current = ShelfGames(LibraryShelf.Current).Count;
-            var archive = ShelfGames(LibraryShelf.Archive).Count;
-            Tabs.Children.Add(ShelfPill($"{UiText.T("Current")} ({current})", LibraryShelf.Current));
-            Tabs.Children.Add(ShelfPill($"{UiText.T("Archive")} ({archive})", LibraryShelf.Archive));
+            Tabs.Children.Add(ShelfTab(UiText.T("Games"), LibraryShelf.Current));
+            Tabs.Children.Add(ShelfTab(UiText.T("Archive"), LibraryShelf.Archive));
         }
         else if (game != null)
         {
@@ -1111,13 +1128,9 @@ public partial class OverlayPanelWindow : Window
         {
             if (_nav.Library)
             {
-                if (_nav.Focus == LibraryFocus.Actions)
-                    _libraryActions?.BringIntoView();
-                else
-                {
+                _selected?.BringIntoView();
+                if (_nav.Focus == LibraryFocus.Games)
                     LibraryDetailsScroll.ScrollToVerticalOffset(0);
-                    _selected?.BringIntoView();
-                }
                 return;
             }
 

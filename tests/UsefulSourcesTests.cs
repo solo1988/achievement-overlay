@@ -819,6 +819,27 @@ public class UiTextTests
     }
 
     [Fact]
+    public void LibraryShelfSummary_UsesTheShelfAndRussianPlurals()
+    {
+        using (UiText.OverrideLanguage("ru"))
+        {
+            Assert.Equal("Установлено на ПК 1 игра", UiText.LibraryShelfSummary(1, archive: false));
+            Assert.Equal("Установлено на ПК 2 игры", UiText.LibraryShelfSummary(2, archive: false));
+            Assert.Equal("Установлено на ПК 7 игр", UiText.LibraryShelfSummary(7, archive: false));
+            Assert.Equal("Установлено на ПК 21 игра", UiText.LibraryShelfSummary(21, archive: false));
+            Assert.Equal("В архиве 12 игр", UiText.LibraryShelfSummary(12, archive: true));
+            Assert.Equal("В архиве 22 игры", UiText.LibraryShelfSummary(22, archive: true));
+        }
+
+        using (UiText.OverrideLanguage("en"))
+        {
+            Assert.Equal("Installed on PC: 1 game", UiText.LibraryShelfSummary(1, archive: false));
+            Assert.Equal("Installed on PC: 7 games", UiText.LibraryShelfSummary(7, archive: false));
+            Assert.Equal("In archive: 12 games", UiText.LibraryShelfSummary(12, archive: true));
+        }
+    }
+
+    [Fact]
     public void OverrideLanguage_DoesNotChangeAnotherThread()
     {
         using var english = UiText.OverrideLanguage("en");

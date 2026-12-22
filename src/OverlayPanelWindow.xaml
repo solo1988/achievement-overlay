@@ -50,13 +50,15 @@
                                        TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
                                        ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
                         </StackPanel>
-                        <StackPanel Grid.Column="1" Width="220" VerticalAlignment="Center">
+                        <StackPanel x:Name="HeaderProgress" Grid.Column="1" Width="220" VerticalAlignment="Center">
                             <TextBlock x:Name="PercentText" HorizontalAlignment="Right" FontSize="42" FontWeight="SemiBold"
                                        TextTrimming="CharacterEllipsis" />
                             <TextBlock x:Name="ProgressText" HorizontalAlignment="Right" FontSize="14" Opacity="0.75"
                                        Margin="0,0,0,8" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                             <ProgressBar x:Name="Progress" Height="6" Minimum="0" Maximum="1" Foreground="#F5F5F5" Background="#33FFFFFF" />
                         </StackPanel>
+                        <StackPanel x:Name="LibraryHeaderActions" Grid.Column="1" Orientation="Horizontal"
+                                    HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed" />
                     </Grid>
                     <StackPanel Grid.Row="1" Margin="0,0,0,14">
                         <StackPanel x:Name="TopTabs" Orientation="Horizontal" Margin="0,0,0,8" />

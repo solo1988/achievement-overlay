@@ -11,8 +11,6 @@ public partial class OverlayPanelWindow
     private const double LibraryTileAspect = 460.0 / 215.0;
     private const double LibraryTileWidth = LibraryTileHeight * LibraryTileAspect;
 
-    private FrameworkElement? _libraryActions;
-
     private static readonly Color[] LibraryTilePalette =
     [
         Color.FromRgb(0x24, 0x30, 0x47),
@@ -31,7 +29,6 @@ public partial class OverlayPanelWindow
 
     private void RenderLibrary()
     {
-        _libraryActions = null;
         if (_cards.Count == 0)
         {
             LibraryDetails.Children.Add(Label(
@@ -191,19 +188,6 @@ public partial class OverlayPanelWindow
             LibraryDetails.Children.Add(Label(UiText.T("Loading from Steam…"), 14, false));
         }
 
-        var actions = new StackPanel
-        {
-            Orientation = System.Windows.Controls.Orientation.Horizontal,
-            Margin = new Thickness(0, 14, 0, 0)
-        };
-        actions.Children.Add(LibraryActionButton(
-            LibraryAction.Play,
-            UiText.T("Play"),
-            _launcher?.HasExe(game.AppId, game.GameName) == true));
-        actions.Children.Add(LibraryActionButton(LibraryAction.Achievements, UiText.T("Ачивки"), true));
-        actions.Children.Add(LibraryActionButton(LibraryAction.Useful, UiText.T("Полезное"), true));
-        LibraryDetails.Children.Add(actions);
-        _libraryActions = actions;
     }
 
     private System.Windows.Controls.Button LibraryActionButton(LibraryAction action, string label, bool enabled)

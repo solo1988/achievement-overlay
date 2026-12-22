@@ -37,7 +37,7 @@ public class PowerMenuTests
             try
             {
                 var libraryAction = Assert.IsType<System.Windows.Controls.Button>(
-                    Assert.Single(window.LibraryActions.Children));
+                    Assert.Single(window.LibraryHeaderActions.Children));
                 Assert.True(libraryAction.IsEnabled);
                 Assert.Contains("Выключение компьютера", libraryAction.Content?.ToString() ?? "");
                 Assert.Equal(Visibility.Collapsed, window.PowerDialog.Visibility);
@@ -62,8 +62,9 @@ public class PowerMenuTests
                 Assert.Equal(Visibility.Collapsed, window.PowerDialog.Visibility);
                 Assert.True(window.Library);
                 Assert.Empty(calls);
-                Assert.Single(window.LibraryActions.Children);
-                Assert.Contains("Выключение компьютера", window.LibraryActions.Children.OfType<System.Windows.Controls.Button>().Single().Content?.ToString() ?? "");
+                Assert.Single(window.LibraryHeaderActions.Children);
+                Assert.Contains("Выключение компьютера", window.LibraryHeaderActions.Children.OfType<System.Windows.Controls.Button>().Single().Content?.ToString() ?? "");
+                Assert.Equal(3, window.LibraryActions.Children.Count);
                 Assert.Equal(Visibility.Visible, window.LibraryPane.Visibility);
                 Assert.Single(window.LibraryTiles.Children);
             }
@@ -153,6 +154,7 @@ public class PowerMenuTests
                 Assert.False(window.PowerDialogOpen);
                 Assert.Equal(Visibility.Collapsed, window.PowerDialog.Visibility);
                 Assert.True(window.LibraryActions.Children.Count == 0);
+                Assert.Empty(window.LibraryHeaderActions.Children);
             }
             finally
             {

@@ -27,11 +27,26 @@ public partial class OverlayPanelWindow
         }).ToList();
     }
 
-    private Border ShelfPill(string text, LibraryShelf shelf)
+    private Border ShelfTab(string text, LibraryShelf shelf)
     {
-        var pill = Pill(text, _nav.Shelf == shelf);
-        pill.Cursor = System.Windows.Input.Cursors.Hand;
-        pill.MouseLeftButtonUp += (_, args) =>
+        var selected = _nav.Shelf == shelf;
+        var tab = new Border
+        {
+            Background = Brushes.Transparent,
+            Padding = new Thickness(0, 2, 0, 2),
+            Margin = new Thickness(0, 0, 30, 0),
+            Cursor = System.Windows.Input.Cursors.Hand,
+            Child = new TextBlock
+            {
+                Text = text,
+                FontSize = 20,
+                FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal,
+                Foreground = selected
+                    ? Brushes.White
+                    : new SolidColorBrush(Color.FromArgb(0x99, 0xFF, 0xFF, 0xFF))
+            }
+        };
+        tab.MouseLeftButtonUp += (_, args) =>
         {
             args.Handled = true;
             if (_nav.Shelf == shelf)
@@ -46,7 +61,7 @@ public partial class OverlayPanelWindow
             };
             Render();
         };
-        return pill;
+        return tab;
     }
 
     private void OpenLibraryGame(GameAchievementList game, PanelSection section = PanelSection.Overview)

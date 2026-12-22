@@ -34,8 +34,7 @@ public static class UiText
         Pair("Open overlay on startup", "Открывать оверлей при запуске");
         Pair("Opens the overlay library shortly after the tray starts, once the desktop has settled.", "Открывает библиотеку оверлея вскоре после запуска в трее, когда рабочий стол уже готов.");
         Pair("Library", "Библиотека");
-        Pair("Games by last launch", "Игры по последнему запуску");
-        Pair("Current", "Текущие");
+        Pair("Games", "Игры");
         Pair("Archive", "Архив");
         Pair("Overview", "Обзор");
         Pair("Play", "Играть");
@@ -351,6 +350,27 @@ public static class UiText
 
     private static string Normalize(string? language) =>
         string.Equals(language, English, StringComparison.OrdinalIgnoreCase) ? English : Russian;
+
+    /// <summary>
+    /// The library subtitle: how many games the PC shelf actually has, instead of a number in a tab.
+    /// </summary>
+    public static string LibraryShelfSummary(int count, bool archive)
+    {
+        if (!IsRussian)
+            return (archive ? "In archive: " : "Installed on PC: ") + count + (count == 1 ? " game" : " games");
+
+        var lastTwo = count % 100;
+        var last = count % 10;
+        var word = lastTwo is >= 11 and <= 14
+            ? "игр"
+            : last switch
+            {
+                1 => "игра",
+                2 or 3 or 4 => "игры",
+                _ => "игр"
+            };
+        return (archive ? "В архиве " : "Установлено на ПК ") + count + " " + word;
+    }
 
     private sealed class LanguageScope : IDisposable
     {

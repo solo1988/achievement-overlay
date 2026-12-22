@@ -35,6 +35,18 @@ public class LibraryViewTests
                 {
                     Assert.True(window.Library);
                     Assert.Equal(Visibility.Visible, window.LibraryPane.Visibility);
+                    Assert.Equal(Visibility.Collapsed, window.HeaderProgress.Visibility);
+                    Assert.Equal(Visibility.Visible, window.LibraryHeaderActions.Visibility);
+                    Assert.Equal("В архиве 2 игры", window.SubtitleText.Text);
+                    var tabBorders = window.Tabs.Children.OfType<Border>().ToList();
+                    Assert.All(tabBorders, tab => Assert.Same(System.Windows.Media.Brushes.Transparent, tab.Background));
+                    var tabs = tabBorders
+                        .Select(tab => (tab.Child as TextBlock)?.Text ?? "")
+                        .ToArray();
+                    Assert.Equal(["Игры", "Архив"], tabs);
+                    Assert.Contains(
+                        "Выключение компьютера",
+                        window.LibraryHeaderActions.Children.OfType<System.Windows.Controls.Button>().Single().Content?.ToString() ?? "");
                     Assert.Equal(2, window.LibraryTiles.Children.Count);
                     foreach (var tile in window.LibraryTiles.Children.OfType<Border>())
                     {
@@ -67,6 +79,10 @@ public class LibraryViewTests
                     Assert.Equal(LibraryAction.Useful, window.CurrentLibraryAction);
                     window.Apply(PanelCommand.Up);
                     Assert.Equal(LibraryFocus.Games, window.CurrentLibraryFocus);
+
+                    window.Apply(PanelCommand.NextTab);
+                    Assert.Equal("Установлено на ПК 0 игр", window.SubtitleText.Text);
+                    Assert.Empty(window.LibraryTiles.Children);
                 }
                 finally
                 {
@@ -219,10 +235,7 @@ public class LibraryViewTests
         panel.Children.OfType<TextBlock>().Select(block => block.Text);
 
     private static List<System.Windows.Controls.Button> ActionButtons(OverlayPanelWindow window)
-    {
-        var actions = window.LibraryDetails.Children.OfType<StackPanel>().Last();
-        return actions.Children.OfType<System.Windows.Controls.Button>().ToList();
-    }
+        => window.LibraryActions.Children.OfType<System.Windows.Controls.Button>().ToList();
 
     private static void WriteStoreDetails(string root, string appId, string shortDescription, string about)
     {
