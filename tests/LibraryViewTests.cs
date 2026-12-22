@@ -40,13 +40,15 @@ public class LibraryViewTests
                     Assert.Equal("В архиве 2 игры", window.SubtitleText.Text);
                     var tabBorders = window.Tabs.Children.OfType<Border>().ToList();
                     Assert.All(tabBorders, tab => Assert.Same(System.Windows.Media.Brushes.Transparent, tab.Background));
+                    Assert.All(tabBorders, tab => Assert.Equal(30.0, Assert.IsType<TextBlock>(tab.Child).FontSize));
                     var tabs = tabBorders
                         .Select(tab => (tab.Child as TextBlock)?.Text ?? "")
                         .ToArray();
                     Assert.Equal(["Игры", "Архив"], tabs);
-                    Assert.Contains(
-                        "Выключение компьютера",
-                        window.LibraryHeaderActions.Children.OfType<System.Windows.Controls.Button>().Single().Content?.ToString() ?? "");
+                    Assert.Equal(
+                        "\uE713",
+                        Assert.IsType<TextBlock>(
+                            window.LibraryHeaderActions.Children.OfType<System.Windows.Controls.Button>().Single().Content).Text);
                     Assert.Equal(2, window.LibraryTiles.Children.Count);
                     foreach (var tile in window.LibraryTiles.Children.OfType<Border>())
                     {

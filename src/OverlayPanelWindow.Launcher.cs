@@ -39,7 +39,7 @@ public partial class OverlayPanelWindow
             Child = new TextBlock
             {
                 Text = text,
-                FontSize = 20,
+                FontSize = 30,
                 FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal,
                 Foreground = selected
                     ? Brushes.White

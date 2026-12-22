@@ -39,7 +39,7 @@ public class PowerMenuTests
                 var libraryAction = Assert.IsType<System.Windows.Controls.Button>(
                     Assert.Single(window.LibraryHeaderActions.Children));
                 Assert.True(libraryAction.IsEnabled);
-                Assert.Contains("Выключение компьютера", libraryAction.Content?.ToString() ?? "");
+                Assert.Equal("\uE713", Assert.IsType<System.Windows.Controls.TextBlock>(libraryAction.Content).Text);
                 Assert.Equal(Visibility.Collapsed, window.PowerDialog.Visibility);
 
                 // The button is the mouse path. The command is the controller path.
@@ -63,7 +63,10 @@ public class PowerMenuTests
                 Assert.True(window.Library);
                 Assert.Empty(calls);
                 Assert.Single(window.LibraryHeaderActions.Children);
-                Assert.Contains("Выключение компьютера", window.LibraryHeaderActions.Children.OfType<System.Windows.Controls.Button>().Single().Content?.ToString() ?? "");
+                Assert.Equal(
+                    "\uE713",
+                    Assert.IsType<System.Windows.Controls.TextBlock>(
+                        window.LibraryHeaderActions.Children.OfType<System.Windows.Controls.Button>().Single().Content).Text);
                 Assert.Equal(3, window.LibraryActions.Children.Count);
                 Assert.Equal(Visibility.Visible, window.LibraryPane.Visibility);
                 Assert.Single(window.LibraryTiles.Children);

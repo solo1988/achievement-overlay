@@ -468,16 +468,12 @@ public partial class OverlayPanelWindow : Window
     public void NoteKeyboard()
     {
         _keyboard = true;
-        if (_nav.Library && !_powerDialogOpen)
-            RenderLibraryActions();
         Hints.Text = HintText();
     }
 
     public void NoteGamepad()
     {
         _keyboard = false;
-        if (_nav.Library && !_powerDialogOpen)
-            RenderLibraryActions();
         Hints.Text = HintText();
     }
 
@@ -583,13 +579,40 @@ public partial class OverlayPanelWindow : Window
             }
         }
 
-        var label = _keyboard ? UiText.T("Shut down computer") : "[X] " + UiText.T("Shut down computer");
-        var power = OverviewAction(label, true, primary: true);
-        power.HorizontalAlignment = System.Windows.HorizontalAlignment.Right;
-        power.Margin = new Thickness(0);
-        power.ToolTip = UiText.T("Open the power menu");
-        power.Click += (_, _) => ShowPowerDialog();
-        LibraryHeaderActions.Children.Add(power);
+        LibraryHeaderActions.Children.Add(PowerIconButton());
+    }
+
+    private System.Windows.Controls.Button PowerIconButton()
+    {
+        var glyph = new TextBlock
+        {
+            Text = "\uE713",
+            FontFamily = new FontFamily("Segoe MDL2 Assets"),
+            FontSize = 22,
+            Foreground = Brushes.White,
+            Opacity = 0.9,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var button = new System.Windows.Controls.Button
+        {
+            Content = glyph,
+            Width = 40,
+            Height = 40,
+            Padding = new Thickness(0),
+            Background = Brushes.Transparent,
+            BorderBrush = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Cursor = System.Windows.Input.Cursors.Hand,
+            ToolTip = UiText.T("Open the power menu"),
+            Template = PillTemplate(),
+            Focusable = false
+        };
+        System.Windows.Automation.AutomationProperties.SetName(button, UiText.T("Open the power menu"));
+        button.MouseEnter += (_, _) => button.Background = new SolidColorBrush(Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF));
+        button.MouseLeave += (_, _) => button.Background = Brushes.Transparent;
+        button.Click += (_, _) => ShowPowerDialog();
+        return button;
     }
 
     private static System.Windows.Controls.Button PowerOption(
