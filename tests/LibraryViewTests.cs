@@ -21,8 +21,8 @@ public class LibraryViewTests
             var root = TempRoot();
             try
             {
-                WriteStoreDetails(root, "1", "Alpha description");
-                WriteStoreDetails(root, "2", "Beta description");
+                WriteStoreDetails(root, "1", "Alpha short", "Alpha full description");
+                WriteStoreDetails(root, "2", "Beta short", "Beta full description");
                 using var http = new HttpClient();
                 var store = new SteamStoreDetailsCache(root, http);
                 var window = new OverlayPanelWindow(
@@ -40,10 +40,13 @@ public class LibraryViewTests
                     {
                         Assert.Equal(144, tile.Height);
                         Assert.Equal(144.0 * 460 / 215, tile.Width, 3);
+                        Assert.Equal(new Thickness(0), tile.BorderThickness);
                     }
+                    Assert.Equal(new Thickness(0), window.Panel.BorderThickness);
 
                     Assert.Contains(Texts(window.LibraryDetails), text => text == "Alpha");
-                    Assert.Contains(Texts(window.LibraryDetails), text => text == "Alpha description");
+                    Assert.Contains(Texts(window.LibraryDetails), text => text == "Alpha full description");
+                    Assert.DoesNotContain(Texts(window.LibraryDetails), text => text == "Alpha short");
                     var buttons = ActionButtons(window);
                     Assert.Equal("Ачивки", buttons[0].Content?.ToString());
                     Assert.Equal("Полезное", buttons[1].Content?.ToString());
@@ -51,7 +54,7 @@ public class LibraryViewTests
                     window.Apply(PanelCommand.Right);
                     Assert.Equal("2", window.SelectedAppId);
                     Assert.Contains(Texts(window.LibraryDetails), text => text == "Beta");
-                    Assert.Contains(Texts(window.LibraryDetails), text => text == "Beta description");
+                    Assert.Contains(Texts(window.LibraryDetails), text => text == "Beta full description");
 
                     window.Apply(PanelCommand.Down);
                     Assert.Equal(LibraryFocus.Actions, window.CurrentLibraryFocus);
@@ -214,13 +217,14 @@ public class LibraryViewTests
         return actions.Children.OfType<System.Windows.Controls.Button>().ToList();
     }
 
-    private static void WriteStoreDetails(string root, string appId, string description)
+    private static void WriteStoreDetails(string root, string appId, string shortDescription, string about)
     {
         var dir = Path.Combine(root, appId);
         Directory.CreateDirectory(dir);
         File.WriteAllText(
             Path.Combine(dir, "store-details.json"),
-            "{\"" + appId + "\":{\"success\":true,\"data\":{\"short_description\":\"" + description + "\"}}}");
+            "{\"" + appId + "\":{\"success\":true,\"data\":{\"short_description\":\""
+            + shortDescription + "\",\"about_the_game\":\"" + about + "\"}}}");
     }
 
     private static string TempRoot()

@@ -155,12 +155,10 @@ public partial class OverlayPanelWindow
     {
         if (tile is not Border border)
             return;
-        var on = selected || hover;
-        border.BorderThickness = new Thickness(selected ? 3 : hover ? 2 : 1);
-        border.BorderBrush = new SolidColorBrush(on ? Colors.White : Color.FromArgb(0x55, 0xFF, 0xFF, 0xFF));
+        border.Opacity = selected ? 1.0 : hover ? 0.95 : 0.84;
         if (border.RenderTransform is ScaleTransform scale)
         {
-            var value = selected ? 1.04 : hover ? 1.015 : 1.0;
+            var value = selected ? 1.05 : hover ? 1.02 : 1.0;
             scale.ScaleX = value;
             scale.ScaleY = value;
         }

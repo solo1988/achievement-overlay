@@ -14,7 +14,7 @@
         </Image>
         <Border x:Name="Scrim" Background="#C2080A10" />
         <Border x:Name="Panel" Margin="36" CornerRadius="20" Padding="0" ClipToBounds="True"
-                Background="#CC101218" BorderBrush="#33FFFFFF" BorderThickness="1">
+                Background="#CC101218">
             <Border.RenderTransform>
                 <TranslateTransform x:Name="PanelShift" Y="28" />
             </Border.RenderTransform>

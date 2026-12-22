@@ -11,6 +11,8 @@ public partial class OverlayPanelWindow
     private const double LibraryTileAspect = 460.0 / 215.0;
     private const double LibraryTileWidth = LibraryTileHeight * LibraryTileAspect;
 
+    private FrameworkElement? _libraryActions;
+
     private static readonly Color[] LibraryTilePalette =
     [
         Color.FromRgb(0x24, 0x30, 0x47),
@@ -29,6 +31,7 @@ public partial class OverlayPanelWindow
 
     private void RenderLibrary()
     {
+        _libraryActions = null;
         if (_cards.Count == 0)
         {
             LibraryDetails.Children.Add(Label(
@@ -81,6 +84,7 @@ public partial class OverlayPanelWindow
         var fallback = new Border
         {
             Background = LibraryPlaceholderBrush(game.AppId),
+            IsHitTestVisible = false,
             Child = new TextBlock
             {
                 Text = game.GameName,
@@ -124,18 +128,19 @@ public partial class OverlayPanelWindow
             frame.Children.Add(cover);
         }
 
-        var scale = selected ? 1.04 : hovered ? 1.015 : 1.0;
+        var scale = selected ? 1.05 : hovered ? 1.02 : 1.0;
         var tile = new Border
         {
             Width = LibraryTileWidth,
             Height = LibraryTileHeight,
             Margin = new Thickness(0, 0, 14, 0),
             CornerRadius = new CornerRadius(12),
-            BorderThickness = new Thickness(selected ? 3 : hovered ? 2 : 1),
-            BorderBrush = new SolidColorBrush(selected || hovered ? Colors.White : Color.FromArgb(0x55, 0xFF, 0xFF, 0xFF)),
+            BorderThickness = new Thickness(0),
+            BorderBrush = Brushes.Transparent,
             Background = new SolidColorBrush(Color.FromArgb(0xCC, 0x10, 0x12, 0x18)),
             ClipToBounds = true,
             Cursor = System.Windows.Input.Cursors.Hand,
+            Opacity = selected ? 1.0 : hovered ? 0.95 : 0.84,
             Child = frame,
             RenderTransformOrigin = new Point(0.5, 0.5),
             RenderTransform = new ScaleTransform(scale, scale),
@@ -170,10 +175,14 @@ public partial class OverlayPanelWindow
         LibraryDetails.Children.Add(Label(meta, 14, false));
 
         var details = LibraryStoreDetails(game);
-        if (!string.IsNullOrWhiteSpace(details?.ShortDescription))
+        var descriptionText = string.IsNullOrWhiteSpace(details?.About)
+            ? details?.ShortDescription
+            : details.About;
+        if (!string.IsNullOrWhiteSpace(descriptionText))
         {
-            var description = Label(details.ShortDescription, 16, false);
-            description.MaxWidth = 1100;
+            var description = Label(descriptionText, 16, false);
+            description.HorizontalAlignment = System.Windows.HorizontalAlignment.Left;
+            description.MaxWidth = 1200;
             description.Margin = new Thickness(0, 8, 0, 0);
             LibraryDetails.Children.Add(description);
         }
@@ -190,6 +199,7 @@ public partial class OverlayPanelWindow
         actions.Children.Add(LibraryActionButton(LibraryAction.Achievements, UiText.T("Ачивки")));
         actions.Children.Add(LibraryActionButton(LibraryAction.Useful, UiText.T("Полезное")));
         LibraryDetails.Children.Add(actions);
+        _libraryActions = actions;
     }
 
     private System.Windows.Controls.Button LibraryActionButton(LibraryAction action, string label)

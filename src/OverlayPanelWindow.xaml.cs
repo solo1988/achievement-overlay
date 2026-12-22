@@ -1099,8 +1099,13 @@ public partial class OverlayPanelWindow : Window
         {
             if (_nav.Library)
             {
-                LibraryDetailsScroll.ScrollToVerticalOffset(0);
-                _selected?.BringIntoView();
+                if (_nav.Focus == LibraryFocus.Actions)
+                    _libraryActions?.BringIntoView();
+                else
+                {
+                    LibraryDetailsScroll.ScrollToVerticalOffset(0);
+                    _selected?.BringIntoView();
+                }
                 return;
             }
 
