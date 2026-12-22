@@ -60,6 +60,7 @@ public partial class OverlayPanelWindow : Window
     private readonly OverlayLauncher? _launcher;
     private readonly SteamStoreDetailsCache _store;
     private readonly AppConfig? _config;
+    private readonly Func<PowerAction, bool> _powerExecutor;
     private string? _artAppId;
     private int _artGeneration;
     private string? _hoverAppId;
@@ -73,6 +74,7 @@ public partial class OverlayPanelWindow : Window
     private int _viewerIndex;
     private string? _viewerAppId;
     private int _viewerLoad;
+    private bool _powerDialogOpen;
 
     public OverlayPanelWindow(
         IReadOnlyList<GameAchievementList> games,
@@ -93,13 +95,15 @@ public partial class OverlayPanelWindow : Window
         GameBackgroundCache? backgrounds = null,
         OverlayLauncher? launcher = null,
         SteamStoreDetailsCache? store = null,
-        AppConfig? config = null)
+        AppConfig? config = null,
+        Func<PowerAction, bool>? powerExecutor = null)
     {
         _launcher = launcher;
         _store = store ?? new SteamStoreDetailsCache(
             Path.Combine(AppContext.BaseDirectory, "cache"),
             new HttpClient { Timeout = TimeSpan.FromSeconds(15) });
         _config = config;
+        _powerExecutor = powerExecutor ?? PowerControl.Execute;
         _games = AchievementCatalog.SortGames(games);
         _screenshotRoot = screenshotRoot;
         _tipsEnabled = tipsEnabled;
@@ -299,6 +303,21 @@ public partial class OverlayPanelWindow : Window
 
     public void Apply(PanelCommand command)
     {
+        if (_powerDialogOpen)
+        {
+            if (PowerMenu.IsCancel(command))
+                HidePowerDialog();
+            else if (PowerMenu.ActionFor(command) is { } action)
+                RunPowerAction(action);
+            return;
+        }
+
+        if (_nav.Library && command == PanelCommand.PlayGame)
+        {
+            ShowPowerDialog();
+            return;
+        }
+
         if (_trailer != null)
         {
             if (command is PanelCommand.Back or PanelCommand.PlayGame)
@@ -343,7 +362,6 @@ public partial class OverlayPanelWindow : Window
                 return;
             }
         }
-
         var previous = _nav;
         var count = _cards.Count;
         var columns = _nav.Library ? LibraryColumnCount() : 1;
@@ -421,18 +439,188 @@ public partial class OverlayPanelWindow : Window
     public void NoteKeyboard()
     {
         _keyboard = true;
+        if (_nav.Library && !_powerDialogOpen)
+            RenderLibraryActions();
         Hints.Text = HintText();
     }
 
     public void NoteGamepad()
     {
         _keyboard = false;
+        if (_nav.Library && !_powerDialogOpen)
+            RenderLibraryActions();
         Hints.Text = HintText();
+    }
+
+    /// <summary>True while the power dialog covers the library.</summary>
+    public bool PowerDialogOpen => _powerDialogOpen;
+
+    private void ShowPowerDialog()
+    {
+        _powerDialogOpen = true;
+        RenderPowerDialog();
+        LibraryActions.Children.Clear();
+        PowerStatus.Visibility = Visibility.Collapsed;
+        PowerDialog.Visibility = Visibility.Visible;
+        Hints.Text = HintText();
+    }
+
+    private void HidePowerDialog()
+    {
+        _powerDialogOpen = false;
+        PowerDialog.Visibility = Visibility.Collapsed;
+        RenderLibraryActions();
+        Hints.Text = HintText();
+    }
+
+    private void RunPowerAction(PowerAction action)
+    {
+        var ok = false;
+        try
+        {
+            ok = _powerExecutor(action);
+        }
+        catch (Exception ex)
+        {
+            Logger.Error($"Power action {action}: {ex}");
+        }
+
+        if (ok)
+        {
+            HidePowerDialog();
+            return;
+        }
+
+        PowerStatus.Text = action == PowerAction.Shutdown
+            ? UiText.T("Could not shut down the computer.")
+            : UiText.T("Could not put the computer to sleep.");
+        PowerStatus.Visibility = Visibility.Visible;
+    }
+
+    private void PowerBackdropClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (ReferenceEquals(e.OriginalSource, PowerDialog))
+            HidePowerDialog();
+    }
+
+    private void PowerOptionClick(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is System.Windows.Controls.Button button && button.Tag is PanelCommand command
+            && PowerMenu.ActionFor(command) is { } action)
+            RunPowerAction(action);
+    }
+
+    private void PowerCancelClick(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        HidePowerDialog();
+    }
+
+    private void RenderPowerDialog()
+    {
+        PowerTitle.Text = UiText.T("Power");
+        PowerSubtitle.Text = UiText.T("Choose an action");
+        PowerOptions.Children.Clear();
+        PowerOptions.Children.Add(PowerOption(UiText.T("Shut down computer"), "X", PanelCommand.PlayGame, PowerOptionClick));
+        PowerOptions.Children.Add(PowerOption(UiText.T("Sleep"), "Y", PanelCommand.NextLink, PowerOptionClick));
+        var cancel = PowerOption(UiText.T("Cancel"), "B", PanelCommand.Back, null);
+        cancel.Click += PowerCancelClick;
+        PowerOptions.Children.Add(cancel);
+    }
+
+    /// <summary>
+    /// The library's bottom-left action, drawn like the Play button on a game page. It opens the
+    /// power dialog; the same dialog opens with X on the controller from the library.
+    /// </summary>
+    private void RenderLibraryActions()
+    {
+        LibraryActions.Children.Clear();
+        if (!_nav.Library || _powerDialogOpen)
+            return;
+        var label = _keyboard ? UiText.T("Shut down computer") : "[X] " + UiText.T("Shut down computer");
+        var power = OverviewAction(label, true, primary: true);
+        power.HorizontalAlignment = System.Windows.HorizontalAlignment.Left;
+        power.Margin = new Thickness(0);
+        power.ToolTip = UiText.T("Open the power menu");
+        power.Click += (_, _) => ShowPowerDialog();
+        LibraryActions.Children.Add(power);
+    }
+
+    private static System.Windows.Controls.Button PowerOption(
+        string label, string key, PanelCommand command, RoutedEventHandler? click)
+    {
+        var row = new Grid();
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var text = new TextBlock
+        {
+            Text = label,
+            FontSize = 17,
+            FontWeight = FontWeights.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        Grid.SetColumn(text, 0);
+        row.Children.Add(text);
+        var cap = new Border
+        {
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(12, 3, 12, 4),
+            Background = new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF)),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new TextBlock { Text = key, FontSize = 15, FontWeight = FontWeights.SemiBold }
+        };
+        Grid.SetColumn(cap, 1);
+        row.Children.Add(cap);
+        var button = new System.Windows.Controls.Button
+        {
+            Content = row,
+            Tag = command,
+            Margin = new Thickness(0, 0, 0, 10),
+            Padding = new Thickness(22, 12, 22, 12),
+            FontSize = 17,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = System.Windows.HorizontalAlignment.Stretch,
+            Cursor = System.Windows.Input.Cursors.Hand,
+            Foreground = Brushes.White,
+            Background = new SolidColorBrush(Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF)),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF)),
+            BorderThickness = new Thickness(1)
+        };
+        button.Template = PowerPillTemplate();
+        button.MouseEnter += (_, _) => button.Background = new SolidColorBrush(Color.FromArgb(0x3B, 0xFF, 0xFF, 0xFF));
+        button.MouseLeave += (_, _) => button.Background = new SolidColorBrush(Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF));
+        if (click != null)
+            button.Click += click;
+        return button;
+    }
+
+    private static ControlTemplate PowerPillTemplate()
+    {
+        var border = new FrameworkElementFactory(typeof(Border));
+        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(22));
+        border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(System.Windows.Controls.Control.BackgroundProperty));
+        border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(System.Windows.Controls.Control.BorderBrushProperty));
+        border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(System.Windows.Controls.Control.BorderThicknessProperty));
+        border.SetValue(Border.PaddingProperty, new TemplateBindingExtension(System.Windows.Controls.Control.PaddingProperty));
+        var content = new FrameworkElementFactory(typeof(ContentPresenter));
+        content.SetValue(FrameworkElement.HorizontalAlignmentProperty, System.Windows.HorizontalAlignment.Stretch);
+        content.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        border.AppendChild(content);
+        return new ControlTemplate(typeof(System.Windows.Controls.Button)) { VisualTree = border };
     }
 
     private void OnKey(object sender, System.Windows.Input.KeyEventArgs e)
     {
         NoteKeyboard();
+        // A held X (or Y) must not walk through the power dialog: the auto-repeat of the same key
+        // press that opened it would otherwise choose the action. Gamepad edges already work this way.
+        if (e.IsRepeat && (_powerDialogOpen || (_nav.Library && e.Key == System.Windows.Input.Key.X))
+            && (e.Key is System.Windows.Input.Key.X or System.Windows.Input.Key.Y))
+        {
+            e.Handled = true;
+            return;
+        }
         var command = e.Key switch
         {
             System.Windows.Input.Key.Left => PanelCommand.Left,
@@ -885,6 +1073,7 @@ public partial class OverlayPanelWindow : Window
 
         RenderDetails(game);
         RefreshGameArt();
+        RenderLibraryActions();
         Hints.Text = HintText();
         var offset = _nav.Scroll * DetailLine;
         var link = _nav.LinkIndex;
@@ -1596,6 +1785,13 @@ public partial class OverlayPanelWindow : Window
 
     private string HintText()
     {
+        if (_powerDialogOpen)
+        {
+            if (_keyboard)
+                return "X — выключить компьютер    Y — спящий режим    Esc — отмена";
+            return "X — выключить компьютер    Y — спящий режим    B — отмена";
+        }
+
         if (!_nav.Library && _nav.Section == PanelSection.Useful && _nav.Pane == PanelPane.Details)
         {
             var usefulSections = _fromLibrary ? "1/2/3" : "1/2";

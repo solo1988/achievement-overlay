@@ -31,12 +31,12 @@
                     </Border>
                 </Grid>
                 <Grid Margin="28,22">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
                     <Grid x:Name="PanelHeader" Grid.Row="0" Margin="0,0,0,16">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" MinWidth="160" />
@@ -82,7 +82,15 @@
                             </ScrollViewer>
                         </Border>
                     </Grid>
-                    <TextBlock x:Name="Hints" Grid.Row="3" Margin="0,14,0,0" FontSize="14" HorizontalAlignment="Right" Opacity="0.9" />
+                    <Grid Grid.Row="3" Margin="0,14,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel x:Name="LibraryActions" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" />
+                        <TextBlock x:Name="Hints" Grid.Column="1" FontSize="14" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                   Opacity="0.9" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                    </Grid>
                 </Grid>
             </Grid>
         </Border>
@@ -91,6 +99,17 @@
             <Button x:Name="ViewerPrev" Content="‹" Width="56" Height="56" FontSize="28" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="16" Click="ViewerPrevClick" />
             <Button x:Name="ViewerNext" Content="›" Width="56" Height="56" FontSize="28" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="16" Click="ViewerNextClick" />
             <Button x:Name="ViewerClose" Content="Закрыть" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="16" Padding="12,6" Click="ViewerCloseClick" />
+        </Grid>
+        <Grid x:Name="PowerDialog" Visibility="Collapsed" Background="#D8080A10" MouseLeftButtonUp="PowerBackdropClick">
+            <Border HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="540" Margin="32" Padding="32,28"
+                    CornerRadius="20" Background="#FA101218" BorderBrush="#33FFFFFF" BorderThickness="1">
+                <StackPanel>
+                    <TextBlock x:Name="PowerTitle" Text="Выключение компьютера" FontSize="30" FontWeight="SemiBold" />
+                    <TextBlock x:Name="PowerSubtitle" Text="Выберите действие" FontSize="15" Opacity="0.7" Margin="0,4,0,18" />
+                    <StackPanel x:Name="PowerOptions" />
+                    <TextBlock x:Name="PowerStatus" FontSize="14" Margin="0,8,0,0" Visibility="Collapsed" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
         </Grid>
     </Grid>
 </Window>

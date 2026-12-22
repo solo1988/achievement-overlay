@@ -28,6 +28,7 @@ A Windows background app that sits in the system tray. The emulator records ever
 - **Settings window** — every option has a field, and saving applies it straight away without a restart
 - **Report a problem** — collects one game's settings, log and achievement files into a single file you read before attaching it to an issue, with your other games and any API keys left out
 - **Gamepad panel** — hold View+Menu (or press Ctrl+Shift+O) for a PS5-style panel over the game: achievements, stratege tips, screenshots. A keyboard does the same as the controller. Borderless windowed is required; exclusive fullscreen cannot show it
+- **Power menu** — the library's bottom-left **Выключение компьютера** button opens a power dialog. X on the gamepad (or the X key) opens it from the library too: X shuts the computer down, Y puts it to sleep, B (Esc) closes the dialog and leaves you in the library
 - **Start with Windows** option
 
 ## Hotkeys

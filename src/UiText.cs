@@ -127,6 +127,13 @@ public static class UiText
         Pair("left out", "не включено");
         Pair("Include", "Включить");
         Pair("Game", "Игра");
+        Pair("Shut down computer", "Выключение компьютера");
+        Pair("Sleep", "Спящий режим");
+        Pair("Power", "Питание");
+        Pair("Choose an action", "Выберите действие");
+        Pair("Open the power menu", "Открыть меню выключения компьютера");
+        Pair("Could not shut down the computer.", "Не удалось выключить компьютер.");
+        Pair("Could not put the computer to sleep.", "Не удалось перевести компьютер в спящий режим.");
         Pair("Add Windows Defender exclusions for these folders so GBE isn't blocked?\r\n\r\n", "Добавить исключения Windows Defender для этих папок, чтобы GBE не блокировался?\r\n\r\n");
         Pair("Add Defender exclusions?", "Добавить исключения Defender?");
         Pair("No steam_api64.dll / steam_api.dll found under this folder. Pick the game's install folder. This wizard configures Steam games only — other emulators are tracked automatically once they write to the GSE Saves folder.", "В этой папке нет steam_api64.dll / steam_api.dll. Укажите папку установки игры. Мастер настраивает только Steam — другие эмуляторы отслеживаются сами, когда пишут в GSE Saves.");
