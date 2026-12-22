@@ -327,7 +327,7 @@
                                     <StackPanel>
                                         <TextBlock Style="{StaticResource CardTitle}" Text="Use game artwork as overlay background" />
                                         <TextBlock Style="{StaticResource CardDescription}"
-                                                   Text="Shows the game's Steam artwork behind the overlay, and cover tiles in the library. The backdrop opacity still controls how much shows through." />
+                                                   Text="Shows the focused game's Steam artwork behind the overlay and on the library tiles. The selected background changes with the focused game. The backdrop opacity still controls how much shows through." />
                                     </StackPanel>
                                 </DockPanel>
                             </Border>

@@ -377,13 +377,6 @@ public class LauncherTests
         Assert.Null(SteamStoreDetailsCache.Parse("{\"42\":{\"success\":true}}", "42"));
     }
 
-    [Fact]
-    public void LibraryColumns_StayAtThreeWhenArtworkIsOn()
-    {
-        Assert.Equal(3, OverlayPanelWindow.LibraryColumns(true));
-        Assert.Equal(4, OverlayPanelWindow.LibraryColumns(false));
-    }
-
     private sealed class MediaHandler : HttpMessageHandler
     {
         private int _current;

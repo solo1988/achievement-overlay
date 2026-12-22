@@ -201,15 +201,21 @@ public class PanelNavigatorTests
     }
 
     [Fact]
-    public void GridMovesByColumns_AndBackClosesOnlyAtTheTop()
+    public void LibraryRowMovesByOne_AndDownEntersTheButtons()
     {
         var nav = new PanelNav(true, PanelTab.Achievements, 0, 0);
-        var right = PanelNavigator.Apply(nav, PanelCommand.Right, 8, 4, false, 0);
+        var right = PanelNavigator.Apply(nav, PanelCommand.Right, 8, 8, false, 0);
         Assert.Equal(1, right.Nav.Index);
-        var down = PanelNavigator.Apply(right.Nav, PanelCommand.Down, 8, 4, false, 0);
-        Assert.Equal(5, down.Nav.Index);
+        var down = PanelNavigator.Apply(right.Nav, PanelCommand.Down, 8, 8, false, 0);
+        Assert.Equal(LibraryFocus.Actions, down.Nav.Focus);
+        Assert.Equal(1, down.Nav.Index);
+        Assert.False(down.Close);
 
-        var closed = PanelNavigator.Apply(down.Nav, PanelCommand.Back, 8, 4, false, 0);
+        var backToGames = PanelNavigator.Apply(down.Nav, PanelCommand.Back, 8, 8, false, 0);
+        Assert.False(backToGames.Close);
+        Assert.Equal(LibraryFocus.Games, backToGames.Nav.Focus);
+
+        var closed = PanelNavigator.Apply(backToGames.Nav, PanelCommand.Back, 8, 8, false, 0);
         Assert.True(closed.Close);
 
         var inside = new PanelNav(false, PanelTab.Tips, 2, 4);
@@ -237,6 +243,38 @@ public class PanelNavigatorTests
 
         var backClosesGame = PanelNavigator.Apply(inside, PanelCommand.Back, 3, 1, false, 10);
         Assert.True(backClosesGame.Close);
+    }
+
+    [Fact]
+    public void LibraryActions_AreOpenedDirectly_AndShelfChangesResetTheFocus()
+    {
+        var library = new PanelNav(true, PanelTab.Achievements, 0, 0);
+        var actions = PanelNavigator.Apply(library, PanelCommand.Down, 3, 3, false, 0).Nav;
+        Assert.Equal(LibraryFocus.Actions, actions.Focus);
+        Assert.Equal(LibraryAction.Achievements, actions.Action);
+
+        var confirm = PanelNavigator.Apply(actions, PanelCommand.Confirm, 3, 3, false, 0);
+        Assert.False(confirm.Confirm);
+        Assert.False(confirm.Close);
+        Assert.Equal(LibraryAction.Achievements, confirm.OpenLibraryAction);
+
+        var useful = PanelNavigator.Apply(actions, PanelCommand.Right, 3, 3, false, 0).Nav;
+        Assert.Equal(LibraryAction.Useful, useful.Action);
+        var openUseful = PanelNavigator.Apply(useful, PanelCommand.Confirm, 3, 3, false, 0);
+        Assert.Equal(LibraryAction.Useful, openUseful.OpenLibraryAction);
+
+        var up = PanelNavigator.Apply(useful, PanelCommand.Up, 3, 3, false, 0);
+        Assert.Equal(LibraryFocus.Games, up.Nav.Focus);
+        Assert.False(up.Close);
+
+        var shelf = PanelNavigator.Apply(useful, PanelCommand.NextTab, 3, 3, false, 0);
+        Assert.Equal(LibraryShelf.Archive, shelf.Nav.Shelf);
+        Assert.Equal(LibraryFocus.Games, shelf.Nav.Focus);
+        Assert.Equal(LibraryAction.Achievements, shelf.Nav.Action);
+        Assert.False(shelf.OpenLibraryAction.HasValue);
+
+        var empty = PanelNavigator.Apply(library, PanelCommand.Down, 0, 1, false, 0).Nav;
+        Assert.Equal(LibraryFocus.Games, empty.Focus);
     }
 
     [Fact]

@@ -63,8 +63,12 @@ public partial class OverlayPanelWindow : Window
     private readonly Func<PowerAction, bool> _powerExecutor;
     private string? _artAppId;
     private int _artGeneration;
-    private string? _hoverAppId;
+    private int _hoverSelectGeneration;
     private SteamStoreDetails? _overview;
+    private SteamStoreDetails? _libraryDetails;
+    private string? _libraryDetailsAppId;
+    private string? _libraryDetailsLoadingAppId;
+    private string? _libraryDetailsFailedAppId;
     private int _mediaIndex;
     private string? _overviewAppId;
     private string? _overviewLoadingAppId;
@@ -138,7 +142,12 @@ public partial class OverlayPanelWindow : Window
             _nav = new PanelNav(false, PanelTab.Achievements, 0, 0, filter);
         }
 
-        Loaded += (_, _) => PlayEntrance();
+        Loaded += (_, _) =>
+        {
+            PlayEntrance();
+            if (_nav.Library)
+                Render();
+        };
         Closed += (_, _) => CloseTrailer();
         PreviewKeyDown += OnKey;
         Render();
@@ -208,7 +217,7 @@ public partial class OverlayPanelWindow : Window
         if (!_useGameBackground)
             return;
 
-        var appId = _hoverAppId ?? SelectedAppId;
+        var appId = SelectedAppId;
         if (string.IsNullOrEmpty(appId))
         {
             ShowGameArt(null);
@@ -240,7 +249,7 @@ public partial class OverlayPanelWindow : Window
                 return;
             await Dispatcher.InvokeAsync(() =>
             {
-                if (generation == _artGeneration && string.Equals(_hoverAppId ?? SelectedAppId, appId, StringComparison.Ordinal))
+                if (generation == _artGeneration && string.Equals(SelectedAppId, appId, StringComparison.Ordinal))
                     ShowGameArt(path, appId);
             });
         }
@@ -303,6 +312,8 @@ public partial class OverlayPanelWindow : Window
 
     public void Apply(PanelCommand command)
     {
+        _hoverSelectGeneration++;
+
         if (_powerDialogOpen)
         {
             if (PowerMenu.IsCancel(command))
@@ -364,7 +375,7 @@ public partial class OverlayPanelWindow : Window
         }
         var previous = _nav;
         var count = _cards.Count;
-        var columns = _nav.Library ? LibraryColumnCount() : 1;
+        var columns = _nav.Library ? Math.Max(1, count) : 1;
         var move = PanelNavigator.Apply(_nav, command, count, columns, _fromLibrary, DetailMaxScroll(), _focus.Count, PageSize());
         if (move.Close)
         {
@@ -383,6 +394,12 @@ public partial class OverlayPanelWindow : Window
         }
         if (!previous.Library && _nav.Library)
             _nav = _nav with { Index = _libraryIndex };
+        if (move.OpenLibraryAction is { } libraryAction)
+        {
+            OpenLibrarySection(libraryAction);
+            Render();
+            return;
+        }
         if (move.OpenLink)
         {
             OpenFocusedLink();
@@ -997,11 +1014,8 @@ public partial class OverlayPanelWindow : Window
             ProgressText.Text = $"{LibraryCards().Count}";
             Progress.Value = 0;
             Panel.VerticalAlignment = VerticalAlignment.Stretch;
-            DetailColumn.Width = new GridLength(0);
-            DetailPane.Visibility = Visibility.Collapsed;
-            ListPane.Margin = new Thickness(0);
-            ListPane.BorderBrush = Brushes.Transparent;
-            ListPane.Background = Brushes.Transparent;
+            GamePanes.Visibility = Visibility.Collapsed;
+            LibraryPane.Visibility = Visibility.Visible;
         }
         else if (game != null)
         {
@@ -1015,6 +1029,8 @@ public partial class OverlayPanelWindow : Window
             DetailColumn.Width = new GridLength(2, GridUnitType.Star);
             DetailPane.Visibility = Visibility.Visible;
             ListPane.Margin = new Thickness(0, 0, 16, 0);
+            GamePanes.Visibility = Visibility.Visible;
+            LibraryPane.Visibility = Visibility.Collapsed;
             PaintPanes();
         }
 
@@ -1049,9 +1065,11 @@ public partial class OverlayPanelWindow : Window
         }
 
         Cards.Children.Clear();
+        LibraryTiles.Children.Clear();
+        LibraryDetails.Children.Clear();
         _selected = null;
         if (_nav.Library)
-            Cards.Children.Add(LibraryGrid());
+            RenderLibrary();
         else if (_nav.Section == PanelSection.Overview)
             Cards.Children.Add(OverviewPane());
         else if (_cards.Count == 0)
@@ -1079,6 +1097,13 @@ public partial class OverlayPanelWindow : Window
         var link = _nav.LinkIndex;
         Dispatcher.BeginInvoke(new Action(() =>
         {
+            if (_nav.Library)
+            {
+                LibraryDetailsScroll.ScrollToVerticalOffset(0);
+                _selected?.BringIntoView();
+                return;
+            }
+
             CardScroll.ScrollToHorizontalOffset(0);
             DetailScroll.ScrollToHorizontalOffset(0);
             if (!_nav.Library && _nav.Pane == PanelPane.Details)
@@ -1208,105 +1233,6 @@ public partial class OverlayPanelWindow : Window
             CollectTips();
         };
         Detail.Children.Add(button);
-    }
-
-    public static int LibraryColumns(bool useGameBackground) => useGameBackground ? 3 : 4;
-
-    private int LibraryColumnCount() => LibraryColumns(_useGameBackground);
-
-    private UIElement LibraryGrid()
-    {
-        if (_useGameBackground)
-        {
-            var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = LibraryColumns(true) };
-            for (var i = 0; i < _cards.Count; i++)
-            {
-                var selected = i == _nav.Index;
-                if (_cards[i].Game == null)
-                    continue;
-                var tile = CoverTile(_cards[i], selected);
-                if (_cards[i].Game != null)
-                    BindLibraryPointer(tile, i, _cards[i].Game!.AppId);
-                if (selected)
-                    _selected = tile;
-                grid.Children.Add(tile);
-            }
-
-            return grid;
-        }
-
-        var wrap = new WrapPanel();
-        for (var i = 0; i < _cards.Count; i++)
-        {
-            var selected = i == _nav.Index;
-            var card = _cards[i];
-            var body = new StackPanel();
-            body.Children.Add(Label(card.Title, 16, true));
-            body.Children.Add(Label(card.Subtitle, 12, false));
-
-            var border = Chrome(body, selected, 280);
-            if (card.Game != null)
-                BindLibraryPointer(border, i, card.Game.AppId);
-            if (selected)
-                _selected = border;
-            wrap.Children.Add(border);
-        }
-
-        return wrap;
-    }
-
-    private Border CoverTile(OverlayCard card, bool selected)
-    {
-        var game = card.Game!;
-        var frame = new Grid { MinHeight = 120 };
-        var cover = new Image
-        {
-            Stretch = Stretch.UniformToFill,
-            Tag = game.AppId
-        };
-        var cached = _backgrounds.ExistingHeader(game.AppId);
-        if (cached != null)
-            cover.Source = LoadArt(cached);
-        else
-            _ = LoadHeaderAsync(game.AppId, cover);
-
-        frame.Children.Add(cover);
-        var footer = new Border
-        {
-            VerticalAlignment = VerticalAlignment.Bottom,
-            Padding = new Thickness(12, 18, 12, 8),
-            Background = new LinearGradientBrush(
-                Color.FromArgb(0, 0x08, 0x0A, 0x10),
-                Color.FromArgb(0xE0, 0x08, 0x0A, 0x10),
-                90)
-        };
-        var text = new StackPanel();
-        var title = Label(card.Title, 15, true);
-        title.TextWrapping = TextWrapping.NoWrap;
-        title.TextTrimming = TextTrimming.CharacterEllipsis;
-        text.Children.Add(title);
-        text.Children.Add(Label($"{game.EarnedCount} / {game.TotalCount}", 12, false));
-        footer.Child = text;
-        frame.Children.Add(footer);
-
-        var tile = new Border
-        {
-            CornerRadius = new CornerRadius(12),
-            Margin = new Thickness(0, 0, 14, 14),
-            BorderThickness = new Thickness(selected ? 3 : 1),
-            BorderBrush = new SolidColorBrush(selected ? Colors.White : Color.FromArgb(0x55, 0xFF, 0xFF, 0xFF)),
-            Background = new SolidColorBrush(Color.FromArgb(0xCC, 0x10, 0x12, 0x18)),
-            ClipToBounds = true,
-            HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch,
-            Child = frame
-        };
-        tile.SizeChanged += (_, _) =>
-        {
-            if (tile.ActualWidth > 0)
-                frame.Height = Math.Max(80, tile.ActualWidth * 215 / 460);
-        };
-        RoundClip(tile, 12);
-        return tile;
     }
 
     private static void RoundClip(FrameworkElement element, double radius)
@@ -1826,9 +1752,16 @@ public partial class OverlayPanelWindow : Window
             return "↑↓ — выбор    A или → — подсказки    L1 / R1 — фильтр    L2/R2 — раздел    " + back;
         }
 
+        if (_nav.Focus == LibraryFocus.Actions)
+        {
+            if (_keyboard)
+                return "← → — кнопка    Enter — открыть    ↑ или Esc — к играм";
+            return "крестовина — кнопка    A — открыть    ↑ или B — к играм";
+        }
+
         if (_keyboard)
-            return "Enter — открыть    Esc — закрыть    Q / E — страница    стрелки — выбор";
-        return "A — открыть    B — закрыть    LB / RB — страница    стик — выбор";
+            return "← → — игра    ↓ — кнопки    Enter — открыть    Q / E — страница    Esc — закрыть";
+        return "крестовина — игра    ↓ — кнопки    A — открыть    LB / RB — страница    B — закрыть";
     }
 
     private void PlayEntrance()

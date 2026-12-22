@@ -64,7 +64,8 @@ public class PowerMenuTests
                 Assert.Empty(calls);
                 Assert.Single(window.LibraryActions.Children);
                 Assert.Contains("Выключение компьютера", window.LibraryActions.Children.OfType<System.Windows.Controls.Button>().Single().Content?.ToString() ?? "");
-                Assert.Single(window.Cards.Children);
+                Assert.Equal(Visibility.Visible, window.LibraryPane.Visibility);
+                Assert.Single(window.LibraryTiles.Children);
             }
             finally
             {

@@ -28,6 +28,19 @@ public enum LibraryShelf
     Archive
 }
 
+/// <summary>Whether the library's highlight is on the game row or on the buttons below it.</summary>
+public enum LibraryFocus
+{
+    Games,
+    Actions
+}
+
+public enum LibraryAction
+{
+    Achievements,
+    Useful
+}
+
 public enum UsefulTab
 {
     Maps,
@@ -71,13 +84,21 @@ public readonly record struct PanelNav(
     int LinkIndex = -1,
     PanelSection Section = PanelSection.Achievements,
     UsefulTab Useful = UsefulTab.Maps,
-    LibraryShelf Shelf = LibraryShelf.Current);
+    LibraryShelf Shelf = LibraryShelf.Current,
+    LibraryFocus Focus = LibraryFocus.Games,
+    LibraryAction Action = LibraryAction.Achievements);
 
-public readonly record struct PanelMove(PanelNav Nav, bool Close, bool Confirm, bool OpenLink = false);
+public readonly record struct PanelMove(
+    PanelNav Nav,
+    bool Close,
+    bool Confirm,
+    bool OpenLink = false,
+    LibraryAction? OpenLibraryAction = null);
 
 /// <summary>
-/// Keyboard and gamepad share this. A list is one column. A game grid uses <paramref name="columns"/>.
-/// Back on the top level closes; back inside a game opened from the library returns to the grid.
+/// Keyboard and gamepad share this. A list is one column. The library row moves by
+/// <paramref name="columns"/>, and down enters its buttons.
+/// Back on the top level closes; back inside a game opened from the library returns to its row.
 /// </summary>
 public static class PanelNavigator
 {
@@ -100,6 +121,55 @@ public static class PanelNavigator
         var inDetails = !nav.Library && nav.Pane == PanelPane.Details;
         var usefulDetails = inDetails && nav.Section == PanelSection.Useful;
         var link = nav.LinkIndex < 0 ? 0 : nav.LinkIndex;
+
+        if (nav.Library && command is PanelCommand.NextTab or PanelCommand.PreviousTab)
+        {
+            var shelf = nav.Shelf == LibraryShelf.Current ? LibraryShelf.Archive : LibraryShelf.Current;
+            return new PanelMove(
+                nav with
+                {
+                    Shelf = shelf,
+                    Index = 0,
+                    Scroll = 0,
+                    Focus = LibraryFocus.Games,
+                    Action = LibraryAction.Achievements
+                },
+                false,
+                false);
+        }
+
+        if (nav.Library)
+        {
+            if (nav.Focus == LibraryFocus.Actions)
+            {
+                switch (command)
+                {
+                    case PanelCommand.Left:
+                    case PanelCommand.Right:
+                        return new PanelMove(
+                            nav with
+                            {
+                                Action = nav.Action == LibraryAction.Achievements
+                                    ? LibraryAction.Useful
+                                    : LibraryAction.Achievements
+                            },
+                            false,
+                            false);
+                    case PanelCommand.Confirm:
+                        return new PanelMove(nav, false, false, OpenLibraryAction: nav.Action);
+                    case PanelCommand.Up:
+                    case PanelCommand.Back:
+                        return new PanelMove(nav with { Focus = LibraryFocus.Games }, false, false);
+                    default:
+                        return new PanelMove(nav, false, false);
+                }
+            }
+
+            if (command == PanelCommand.Down && count > 0)
+                return new PanelMove(nav with { Focus = LibraryFocus.Actions }, false, false);
+            if (command == PanelCommand.Up)
+                return new PanelMove(nav, false, false);
+        }
 
         switch (command)
         {
@@ -146,10 +216,6 @@ public static class PanelNavigator
                 return new PanelMove(nav, false, false, true);
             case PanelCommand.Confirm when inDetails:
                 return new PanelMove(nav, false, true);
-            case PanelCommand.NextTab when nav.Library:
-            case PanelCommand.PreviousTab when nav.Library:
-                var shelf = nav.Shelf == LibraryShelf.Current ? LibraryShelf.Archive : LibraryShelf.Current;
-                return new PanelMove(nav with { Shelf = shelf, Index = 0 }, false, false);
             case PanelCommand.NextTab when inDetails:
             case PanelCommand.PreviousTab when inDetails:
                 return new PanelMove(nav, false, false);

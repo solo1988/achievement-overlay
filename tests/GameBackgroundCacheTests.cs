@@ -181,8 +181,6 @@ public class GameBackgroundCacheTests
         var backgrounds = GameBackgroundCache.BackgroundCandidates("3280350", art);
         Assert.Contains("library_hero.jpg", backgrounds[0]);
         Assert.Equal(GameBackgroundCache.FastlyMirror(art.BackgroundRaw), backgrounds[1]);
-        Assert.Equal(3, OverlayPanelWindow.LibraryColumns(true));
-        Assert.Equal(4, OverlayPanelWindow.LibraryColumns(false));
     }
 
     private sealed class ArtHandler : HttpMessageHandler

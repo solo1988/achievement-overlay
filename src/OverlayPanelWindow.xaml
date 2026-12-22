@@ -62,7 +62,7 @@
                         <StackPanel x:Name="TopTabs" Orientation="Horizontal" Margin="0,0,0,8" />
                         <StackPanel x:Name="Tabs" Orientation="Horizontal" />
                     </StackPanel>
-                    <Grid Grid.Row="2">
+                    <Grid x:Name="GamePanes" Grid.Row="2">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition x:Name="DetailColumn" Width="2*" />
@@ -81,6 +81,24 @@
                                 <StackPanel x:Name="Detail" />
                             </ScrollViewer>
                         </Border>
+                    </Grid>
+                    <Grid x:Name="LibraryPane" Grid.Row="2" Visibility="Collapsed">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <ScrollViewer x:Name="LibraryScroll" Grid.Row="0"
+                                      HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
+                                      PanningMode="HorizontalOnly" ClipToBounds="True" CanContentScroll="False"
+                                      Focusable="False" PreviewMouseWheel="OnLibraryWheel">
+                            <StackPanel x:Name="LibraryTiles" Orientation="Horizontal" Margin="0,8,0,8" />
+                        </ScrollViewer>
+                        <ScrollViewer x:Name="LibraryDetailsScroll" Grid.Row="1" Margin="0,12,0,0"
+                                      VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled"
+                                      PanningMode="VerticalOnly" ClipToBounds="True" CanContentScroll="False"
+                                      Focusable="False">
+                            <StackPanel x:Name="LibraryDetails" />
+                        </ScrollViewer>
                     </Grid>
                     <Grid Grid.Row="3" Margin="0,14,0,0">
                         <Grid.ColumnDefinitions>

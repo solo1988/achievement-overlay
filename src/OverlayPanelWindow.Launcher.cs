@@ -1,4 +1,5 @@
 using System.IO;
+using System.Net.Http;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -35,22 +36,41 @@ public partial class OverlayPanelWindow
             args.Handled = true;
             if (_nav.Shelf == shelf)
                 return;
-            _nav = _nav with { Shelf = shelf, Index = 0 };
+            _hoverSelectGeneration++;
+            _nav = _nav with
+            {
+                Shelf = shelf,
+                Index = 0,
+                Focus = LibraryFocus.Games,
+                Action = LibraryAction.Achievements
+            };
             Render();
         };
         return pill;
     }
 
-    private void OpenLibraryGame(GameAchievementList game)
+    private void OpenLibraryGame(GameAchievementList game, PanelSection section = PanelSection.Overview)
     {
         _libraryIndex = _nav.Index;
         _game = game;
         _fromLibrary = true;
-        _nav = new PanelNav(false, PanelTab.Achievements, 0, 0, _openingFilter, Section: PanelSection.Overview, Shelf: _nav.Shelf);
+        _nav = new PanelNav(false, PanelTab.Achievements, 0, 0, _openingFilter, Section: section, Shelf: _nav.Shelf);
         _overview = null;
         _overviewAppId = null;
         _overviewFailedAppId = null;
         _mediaIndex = 0;
+    }
+
+    private void OpenLibrarySection(LibraryAction action)
+    {
+        if (_nav.Index < 0 || _nav.Index >= _cards.Count)
+            return;
+        var game = _cards[_nav.Index].Game;
+        if (game == null)
+            return;
+        OpenLibraryGame(
+            game,
+            action == LibraryAction.Useful ? PanelSection.Useful : PanelSection.Achievements);
     }
 
     private void BindLibraryPointer(FrameworkElement tile, int index, string appId)
@@ -60,9 +80,8 @@ public partial class OverlayPanelWindow
         {
             try
             {
-                _hoverAppId = appId;
                 HighlightLibraryTile(tile, selected: index == _nav.Index, hover: true);
-                RefreshGameArt();
+                ScheduleLibraryHover(index, appId);
             }
             catch (Exception ex)
             {
@@ -73,10 +92,8 @@ public partial class OverlayPanelWindow
         {
             try
             {
-                if (_hoverAppId == appId)
-                    _hoverAppId = null;
+                _hoverSelectGeneration++;
                 HighlightLibraryTile(tile, selected: index == _nav.Index, hover: false);
-                RefreshGameArt();
             }
             catch (Exception ex)
             {
@@ -88,7 +105,8 @@ public partial class OverlayPanelWindow
             try
             {
                 args.Handled = true;
-                _nav = _nav with { Index = index };
+                _hoverSelectGeneration++;
+                _nav = _nav with { Index = index, Focus = LibraryFocus.Games };
                 ActivateCard();
                 Render();
             }
@@ -99,6 +117,40 @@ public partial class OverlayPanelWindow
         };
     }
 
+    private void ScheduleLibraryHover(int index, string appId)
+    {
+        if (_nav.Focus != LibraryFocus.Games || index == _nav.Index || _powerDialogOpen)
+            return;
+        var generation = ++_hoverSelectGeneration;
+        _ = SelectLibraryHoverAsync(index, appId, generation);
+    }
+
+    private async Task SelectLibraryHoverAsync(int index, string appId, int generation)
+    {
+        try
+        {
+            await Task.Delay(160).ConfigureAwait(false);
+            if (generation != _hoverSelectGeneration || !IsLoaded || !IsVisible)
+                return;
+            await Dispatcher.InvokeAsync(() =>
+            {
+                if (generation != _hoverSelectGeneration || !_nav.Library
+                    || _nav.Focus != LibraryFocus.Games || _powerDialogOpen)
+                    return;
+                if (index < 0 || index >= _cards.Count || _cards[index].Game?.AppId != appId)
+                    return;
+                if (_nav.Index == index)
+                    return;
+                _nav = _nav with { Index = index };
+                Render();
+            });
+        }
+        catch (Exception ex) when (ex is IOException or HttpRequestException or TaskCanceledException)
+        {
+            Logger.Warn($"Library hover {appId}: {ex.Message}");
+        }
+    }
+
     private static void HighlightLibraryTile(FrameworkElement tile, bool selected, bool hover)
     {
         if (tile is not Border border)
@@ -106,6 +158,12 @@ public partial class OverlayPanelWindow
         var on = selected || hover;
         border.BorderThickness = new Thickness(selected ? 3 : hover ? 2 : 1);
         border.BorderBrush = new SolidColorBrush(on ? Colors.White : Color.FromArgb(0x55, 0xFF, 0xFF, 0xFF));
+        if (border.RenderTransform is ScaleTransform scale)
+        {
+            var value = selected ? 1.04 : hover ? 1.015 : 1.0;
+            scale.ScaleX = value;
+            scale.ScaleY = value;
+        }
     }
 
     private UIElement OverviewPane()
